@@ -326,7 +326,7 @@ function vToday(){
   const qs=quests(d);const qDone=qs.filter(q=>q.have>=q.need).length;
   const r=routine(routineKey(d));
   return `${heroBar()}
-  ${t<DATA.start?`<div class="note">Your adventure starts <b>Monday 23 Nov at 12 pm</b>. This is Day 1.</div>`:""}
+  ${t<DATA.start?`<div class="note">Your adventure starts <b>Tuesday 24 Nov at 12 pm</b>. This is Day 1.</div>`:""}
   <div class="dayhead"><div class="daynav"><button class="btn" data-a="day" data-n="-1" aria-label="Previous day">‹</button><button class="btn" data-a="day" data-n="1" aria-label="Next day">›</button>${d!==clampSel(t)?`<button class="btn" data-a="goToday">Today</button>`:""}</div>
     <div style="flex:1;min-width:200px"><h1>${fmtLong(d)}</h1><div class="small muted">${esc(r.name)} · ${diffDays(d,DATA.planEnd)} days to 12 July</div></div>
     ${canOff?`<button class="btn ${isOff?"":"warnb"}" data-a="dayoff" data-d="${d}">${isOff?"Cancel day off":"Take this day off"}</button>`:""}</div>
