@@ -1,16 +1,12 @@
-# Level Up 2027
+# Level Up 2027 (Plan v5)
 
-My game-style planner for Nov 2026 → Jul 2027:
-- Striver A2Z (472 problems) as 18 worlds
-- an ML sheet (129 items) as a skill tree
-- full-stack → Zindagi
-- CS fundamentals
-- career quests
+Game-style planner, 1 Dec 2026 → 9 Jul 2027:
+- **Phase 1:** Striver A2Z interview cut (~269 core problems, rest optional) + CS fundamentals (OOP, OS, SQL, DBMS, Networks) + LLD + HLD
+- **Phase 2:** full-stack (100xDevs spine + gap items), starts automatically when Phase 1's sheet ends
+- **Gym:** push/pull/legs + evening run plan from the gym planner, 1 Dec → 28 Feb
+- **Career + certifications:** AWS SAA, Terraform Associate, AWS ML Engineer Associate
+- AI engineering, DevOps, ML depth and the flagship project: not sorted yet (empty on purpose)
 
-You earn XP, level up, keep a streak, clear daily quests and unlock badges.
+Exams 5–15 Dec pause the plan. Internship starts 11 Jan. Sundays off. "Take this day off" pushes everything forward.
 
-**Rules:** study 9 to 6, Saturdays light, Sundays off. Tapping "Take this day off" pushes the whole plan forward.
-
-**Editable:** add your own tasks to any day, skip planned items, and rewrite your daily timings in Settings.
-
-**Saving:** this GitHub Pages copy saves progress in the browser you use. Settings → Backup moves progress between devices. The synced version lives on claude.ai.
+**Saving:** this GitHub Pages copy saves progress in the browser you use (Settings → Backup moves it). The synced version lives on claude.ai.

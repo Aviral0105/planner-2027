@@ -18,7 +18,7 @@
   --gold:#f5a800; --gold-soft:#fff3cf; --fire:#ff5a36; --fire-soft:#ffe5dd;
   --done:#0fa968; --done-soft:#dbf6ea; --bad:#e23a55; --bad-soft:#fde3e8; --warn:#c77700; --warn-soft:#fff0d6;
   --h0:#e8e3f7; --h1:#9be9a8; --h2:#40c463; --h3:#30a14e; --h4:#216e39;
-  --t-fs:#2f6bff; --t-ml:#8a4dff; --t-cs:#d98200; --t-proj:#0f9f95; --t-career:#e0457b; --t-dsa:#0fa968;
+  --t-fs:#2f6bff; --t-ml:#8a4dff; --t-cs:#d98200; --t-proj:#0f9f95; --t-career:#e0457b; --t-cert:#c2410c; --t-dsa:#0fa968;
   --hero-1:#2a1a7a; --hero-2:#5b3df5;
   --f-display:"Fredoka","Trebuchet MS",system-ui,sans-serif;
   --f-body:"Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -99,7 +99,7 @@ main{max-width:1240px;margin:0 auto;padding:18px 16px 80px;display:flex;flex-dir
 .pill.k-learn{background:var(--accent-soft);color:var(--accent)} .pill.k-build{background:var(--done-soft);color:var(--done)} .pill.k-read{background:var(--sunk);color:var(--muted)} .pill.k-proj{background:var(--gold-soft);color:var(--warn)}
 .xpc{display:inline-block;font-family:var(--f-mono);font-size:11.5px;font-weight:600;color:var(--warn);background:var(--gold-soft);border-radius:6px;padding:0 6px}
 .tr{display:inline-block;padding:1px 9px;border-radius:8px;font-size:12px;font-weight:800;color:#fff}
-.tr-fs{background:var(--t-fs)} .tr-ml{background:var(--t-ml)} .tr-cs{background:var(--t-cs)} .tr-proj{background:var(--t-proj)} .tr-career{background:var(--t-career)} .tr-dsa{background:var(--t-dsa)}
+.tr-fs{background:var(--t-fs)} .tr-ml{background:var(--t-ml)} .tr-cs{background:var(--t-cs)} .tr-proj{background:var(--t-proj)} .tr-career{background:var(--t-career)} .tr-cert{background:var(--t-cert)} .tr-dsa{background:var(--t-dsa)}
 
 .hero{border-radius:22px;padding:18px 20px;color:#fff;background:radial-gradient(circle at 15% 20%,rgba(255,255,255,.14) 0 2px,transparent 3px) 0 0/22px 22px,linear-gradient(135deg,var(--hero-1),var(--hero-2));display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:0 6px 0 var(--accent-2)}
 .hero-l{display:flex;gap:16px;align-items:center;flex:1;min-width:260px}
@@ -275,6 +275,13 @@ ul.clean,ol.clean{margin:0;padding-left:20px} ul.clean li,ol.clean li{margin:4px
 @keyframes floatup{from{opacity:1;transform:translate(-50%,-10px)}to{opacity:0;transform:translate(-50%,-70px)}}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:620px){h1{font-size:23px}.hero{padding:14px}.hero .rank{font-size:21px}.stat{min-width:0;flex:1}#synctxt{display:none}}
+
+.gx{margin-top:10px}.gxh{font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:4px}
+.gxr{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line,#ddd);font-size:14px}
+.gweek{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:8px}
+.gday{display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px;border-radius:12px;border:1px solid var(--line,#ddd);background:transparent;color:inherit;cursor:pointer;font:inherit}
+.gday.today{outline:2px solid var(--accent)}.gday.done{background:var(--accent-soft)}
+.pdet{margin:2px 0}
 </style>
 </head>
 <body>
@@ -286,8 +293,8 @@ ul.clean,ol.clean{margin:0;padding-left:20px} ul.clean li,ol.clean li{margin:4px
       <span class="sync"><span class="dot" id="syncdot"></span><span id="synctxt">Loading…</span></span>
     </div>
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#today">Today</a><a href="#map">World map</a><a href="#week">Week</a><a href="#month">Month</a><a href="#a2z">A2Z</a><a href="#ml">ML sheet</a>
-      <a href="#fs">Full-stack</a><a href="#build">CS &amp; design</a><a href="#projects">Projects</a><a href="#career">Career</a><a href="#trophies">Trophies</a><a href="#settings">Settings</a>
+      <a href="#today">Today</a><a href="#week">Week</a><a href="#month">Month</a><a href="#a2z">A2Z</a><a href="#ml">CS &amp; design</a>
+      <a href="#fs">Full-stack</a><a href="#gym">Gym</a><a href="#career">Career &amp; certs</a><a href="#later">AI · DevOps · ML</a><a href="#map">World map</a><a href="#trophies">Trophies</a><a href="#settings">Settings</a>
     </nav>
   </div>
 </header>
