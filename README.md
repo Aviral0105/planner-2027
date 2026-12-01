@@ -5,7 +5,9 @@ Game-style planner, 1 Dec 2026 → 9 Jul 2027:
 - **Phase 2:** full-stack (100xDevs spine + gap items), starts automatically when Phase 1's sheet ends
 - **Gym:** push/pull/legs + evening run plan from the gym planner, 1 Dec → 28 Feb
 - **Career + certifications:** AWS SAA, Terraform Associate, AWS ML Engineer Associate
-- AI engineering, DevOps, ML depth and the flagship project: not sorted yet (empty on purpose)
+- **AI** (~113 h), **DevOps & Cloud** (~105 h) and **classical ML** (~94 h) sheets, each scheduled automatically after its prerequisite
+- **Purchases** tab with buy-by dates and paid checkboxes
+- Light, game-style UI with animations
 
 Exams 5–15 Dec pause the plan. Internship starts 11 Jan. Sundays off. "Take this day off" pushes everything forward.
 

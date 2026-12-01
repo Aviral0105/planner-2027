@@ -3,9 +3,9 @@
 const OFF=[3,7,21];
 const TRACK={fs:"Full-stack",ml:"CS & design",cs:"CS + design",proj:"Project",career:"Career",cert:"Certification",dsa:"DSA"};
 const DIFF={B:"Basic",P:"Pattern",E:"Easy",M:"Medium",H:"Hard"};
-const KIND={learn:"Learn",quiz:"Quiz",practice:"Practice",design:"Mock design",course:"Course",gap:"Gap",build:"Build",extra:"My extra"};
+const KIND={stretch:"Stretch",learn:"Learn",quiz:"Quiz",practice:"Practice",design:"Mock design",course:"Course",gap:"Gap",build:"Build",extra:"My extra"};
 const STAGES=["Target","Applied","OA","Interview","Offer","Rejected"];
-const DOCS={dsa:"progress/dsa",ml:"progress/v5cs",fs:"progress/v5fs",extra:"progress/extra",tasks:"progress/tasks",habits:"progress/habits",apps:"progress/apps",set:"progress/settings",custom:"progress/custom"};
+const DOCS={dsa:"progress/dsa",ml:"progress/v5cs",fs:"progress/v5fs",ai:"progress/v5ai",dc:"progress/v5dc",cml:"progress/v5cml",extra:"progress/extra",tasks:"progress/tasks",habits:"progress/habits",apps:"progress/apps",set:"progress/settings",custom:"progress/custom"};
 const LIMIT="2028-06-30";
 const XP={P:3,B:5,E:10,M:20,H:35,rev:4,mlHour:10,fs:80,cs:80,proj:150,career:50,cert:200,q:5,g:5,x:10,r:5,custom:10,perfect:50,out:2,applied:10,interview:50,offer:300};
 const LV_K=14; /* level L needs LV_K*L*L total XP */
@@ -13,9 +13,10 @@ const RANKS=[[0,"Fresher"],[5,"Bug Hunter"],[10,"Array Ace"],[15,"Recursion Roni
 const WORLD_ICON=["🌱","🧮","🗺️","🔎","🔤","🔗","🌀","⚡","🧱","🪟","⛰️","💰","🌳","🌲","🕸️","🧙","🔠","👑"];
 
 /* ================= state ================= */
-let DATA=null,STEPS=[],MODS=[];
-const S={dsa:{},ml:{},fs:{},extra:{},tasks:{},habits:{},apps:[],set:{off:{},satExtra:false,internStart:null,mode:"balanced"},custom:{}};
-const UI={sel:null,month:null,filter:"all",q:"",open:{},mlopen:{},fsopen:{},appForm:false,delArm:null,topic:"p2",backup:false,editC:null,rtOpen:null,exForm:false};
+let DATA=null,STEPS=[],MODS=[],SK=[],A2ZEND=null;
+const SH=k=>DATA.sheets.find(x=>x.k===k);
+const S={dsa:{},ml:{},fs:{},ai:{},dc:{},cml:{},extra:{},tasks:{},habits:{},apps:[],set:{off:{},satExtra:false,internStart:null,mode:"balanced"},custom:{}};
+const UI={sel:null,month:null,filter:"all",q:"",open:{},sopen:{ml:{},fs:{},ai:{},dc:{},cml:{}},appForm:false,delArm:null,topic:"p2",backup:false,editC:null,rtOpen:null,exForm:false};
 let db=null;const dirty={},inflight={},timers={},loaded={};let lastPlanStr=null,planTimer=null,planReady=false;let CACHE=null,GCACHE=null;
 
 /* ================= dates ================= */
@@ -49,9 +50,10 @@ function cap(kind,d,ignoreOff){
   const t=dayType(d,ignoreOff);const c=DATA.cap[kind];
   if(t==="off"||t==="sun"||t==="exam")return 0;
   if(kind==="dsa"){if(t==="sat")return S.set.satExtra?c.satExtra:0;return c[t]||0;}
+  if(c.boost&&A2ZEND&&d>A2ZEND&&(t==="intern"||t==="full"))return (c[t]||0)+c.boost;
   return c[t]||0;
 }
-function sheetItems(kind){const base=kind==="ml"?DATA.ml:DATA.fs;const map=S[kind];
+function sheetItems(kind){const base=DATA[kind];const map=S[kind];
   const ex=Object.entries(S.extra).filter(([,e])=>e&&e.track===kind).sort((a,b)=>(a[1].added||"")<(b[1].added||"")?-1:1)
     .map(([id,e])=>({id,sec:"X",secName:"My extra learning",title:e.title,w:+e.w||1,kind:"extra",pos:e.pos}));
   const out=base.slice();const nexts=ex.filter(e=>e.pos==="next"),ends=ex.filter(e=>e.pos!=="next");
@@ -89,21 +91,20 @@ function chainLayout(ignoreOff){const res={};
 function careerDates(){const is=internStart();
   return DATA.career.map(c=>{const r=s=>s==="INTERN"?is:s.startsWith("INTERN+")?addDays(is,+s.slice(7)):s;return Object.assign({},c,{start:r(c.start),end:r(c.end)});});}
 function compute(){
-  const key=JSON.stringify([S.dsa,S.ml,S.fs,S.extra,S.set,liveStart()]);
+  const key=JSON.stringify([S.dsa,SK.map(k=>S[k]),S.extra,S.set,liveStart()]);
   if(CACHE&&CACHE.key===key)return CACHE;
   const live=layout(DATA.problems,"dsa",S.dsa,false),base=layout(DATA.problems,"dsa",{},true);
-  const ML=sheetItems("ml"),FSI=sheetItems("fs");
-  const mlLive=layout(ML,"ml",S.ml,false),mlBase=layout(DATA.ml,"ml",{},true);
-  const p2=m=>m?addDays(m,1):null;
-  const fsLive=layout(FSI,"fs",S.fs,false,p2(maxDate(mlLive))),fsBase=layout(DATA.fs,"fs",{},true,p2(maxDate(mlBase)));
-  const ch=chainLayout(false);const byDate={},mlByDate={};
-  for(const p of DATA.problems){const d=live[p.id];if(d)(byDate[d]=byDate[d]||[]).push(p);}
-  for(const m of ML){const d=mlLive[m.id];if(d)(mlByDate[d]=mlByDate[d]||[]).push(m);}
-  const fsByDate={};for(const m of FSI){const d=fsLive[m.id];if(d)(fsByDate[d]=fsByDate[d]||[]).push(m);}
-  const addCont=(live,byD,items)=>{const byId={};for(const m of items)byId[m.id]=m;for(const[d,ids]of Object.entries(live._cont||{}))for(const id of ids){const L=(byD[d]=byD[d]||[]);if(!L.includes(byId[id]))L.unshift(byId[id]);}};
-  addCont(mlLive,mlByDate,ML);addCont(fsLive,fsByDate,FSI);
-  const mods=MODS.map(m=>Object.assign({},m,ch[m.id]));
-  CACHE={key,live,base,mlLive,mlBase,fsLive,fsBase,byDate,mlByDate,fsByDate,ML,FSI,mods,career:careerDates()};return CACHE;}
+  const byDate={};for(const p of DATA.problems){const d=live[p.id];if(d)(byDate[d]=byDate[d]||[]).push(p);}
+  const addCont=(live,byD,items)=>{const byId={};for(const m of items)byId[m.id]=m;for(const[d,ids]of Object.entries(live._cont||{}))for(const id of ids){const L=(byD[d]=byD[d]||[]);if(byId[id]&&!L.includes(byId[id]))L.unshift(byId[id]);}};
+  const p2=m=>m?addDays(m,1):null;const X={};
+  for(const sh of DATA.sheets){const k=sh.k;A2ZEND=null;const items=sheetItems(k);
+    const dep=sh.after&&X[sh.after];
+    A2ZEND=maxDate(live)||null;const lv=layout(items,k,S[k],false,dep?p2(maxDate(dep.live)):null);
+    A2ZEND=maxDate(base)||null;const bs=layout(DATA[k],k,{},true,dep?p2(maxDate(dep.base)):null);A2ZEND=null;
+    const by={};for(const m of items){const d=lv[m.id];if(d)(by[d]=by[d]||[]).push(m);}addCont(lv,by,items);
+    X[k]={items,live:lv,base:bs,byDate:by};}
+  const ch=chainLayout(false);const mods=MODS.map(m=>Object.assign({},m,ch[m.id]));
+  CACHE={key,live,base,byDate,X,ML:X.ml.items,FSI:X.fs.items,mlLive:X.ml.live,mlBase:X.ml.base,fsLive:X.fs.live,fsBase:X.fs.base,mlByDate:X.ml.byDate,fsByDate:X.fs.byDate,mods,career:careerDates()};return CACHE;}
 const maxDate=o=>{let m=Object.values(o).reduce((a,b)=>b>a?b:a,"");if(o&&o._cont)for(const k in o._cont)if(k>m)m=k;return m;};
 
 /* ================= storage ================= */
@@ -149,11 +150,11 @@ function schedulePlan(){if(!db||!planReady)return;clearTimeout(planTimer);planTi
 async function writePlan(){
   const C=compute();const days={};let d=liveStart();
   for(let i=0;i<10;i++){
-    days[d]={type:routine(routineKey(d)).name,a2z:(C.byDate[d]||[]).map(p=>p.title),csDesign:(C.mlByDate[d]||[]).map(m=>m.title),fullstack:(C.fsByDate[d]||[]).map(m=>m.title),
+    days[d]={type:routine(routineKey(d)).name,a2z:(C.byDate[d]||[]).map(p=>p.title),csDesign:(C.mlByDate[d]||[]).map(m=>m.title),fullstack:(C.fsByDate[d]||[]).map(m=>m.title),ai:(C.X.ai.byDate[d]||[]).map(m=>m.title),devopsCloud:(C.X.dc.byDate[d]||[]).map(m=>m.title),ml:(C.X.cml.byDate[d]||[]).map(m=>m.title),
       modules:modsOn(d).map(m=>m.title).concat(careerOn(d).map(c=>c.title)),mine:customOn(d).map(c=>(c.time?c.time+" ":"")+c.text),tonight:tonight(d)||""};
     d=addDays(d,1);}
   const str=JSON.stringify(days);if(str===lastPlanStr)return;
-  try{await db.doc("progress/plan").set({updated:todayISO(),version:"v5",a2zFinish:maxDate(C.live),csFinish:maxDate(C.mlLive),fsFinish:maxDate(C.fsLive),gym:gymOn(liveStart()).title,days});lastPlanStr=str;}catch(e){}
+  try{await db.doc("progress/plan").set({updated:todayISO(),version:"v5",a2zFinish:maxDate(C.live),csFinish:maxDate(C.mlLive),fsFinish:maxDate(C.fsLive),aiFinish:maxDate(C.X.ai.live),dcFinish:maxDate(C.X.dc.live),mlFinish:maxDate(C.X.cml.live),gym:gymOn(liveStart()).title,days});lastPlanStr=str;}catch(e){}
 }
 
 /* ================= derived ================= */
@@ -174,8 +175,9 @@ function revDue(d){const out=[];
     for(let k=0;k<3;k++){if(!r[k]){const due=addDays(x.d,OFF[k]);if(due<=d)out.push({p,k,due});break;}}}
   return out.sort((a,b)=>a.due<b.due?-1:1);}
 const hab=d=>S.habits[d]||{};
-const isPerfect=d=>{const h=hab(d);return !!(h.q&&h.g&&h.x&&(doneOn(S.dsa,d)+doneOn(S.ml,d)+doneOn(S.fs,d)>0));};
-function dayScore(d){const h=hab(d);let s=0;if(h.q)s++;if(h.g)s++;if(doneOn(S.dsa,d)+doneOn(S.ml,d)+doneOn(S.fs,d)>0)s++;if(h.r||h.x)s++;return s;}
+const sheetDoneOn=d=>SK.reduce((a,k)=>a+doneOn(S[k],d),0);
+const isPerfect=d=>{const h=hab(d);return !!(h.q&&h.g&&h.x&&(doneOn(S.dsa,d)+sheetDoneOn(d)>0));};
+function dayScore(d){const h=hab(d);let s=0;if(h.q)s++;if(h.g)s++;if(doneOn(S.dsa,d)+sheetDoneOn(d)>0)s++;if(h.r||h.x)s++;return s;}
 function streaks(){const t=todayISO();let best=0,run=0,d=DATA.start;
   while(d<=t){const h=hab(d);const ty=dayType(d);const rest=ty==="sun"||ty==="off";
     if(h.q&&h.g){run++;best=Math.max(best,run);}else if(d!==t&&!rest){run=0;}d=addDays(d,1);}
@@ -209,7 +211,7 @@ const levelOf=xp=>Math.floor(Math.sqrt(xp/LV_K));
 const rankOf=l=>{let r=RANKS[0][1];for(const[a,n]of RANKS)if(l>=a)r=n;return r;};
 function xpForDay(d){let x=0;
   for(const p of DATA.problems){const s=S.dsa[p.id];if(s&&s.d===d)x+=XP[p.diff];}
-  const C0=compute();for(const k of["ml","fs"])for(const m of(k==="ml"?C0.ML:C0.FSI)){const s=S[k][m.id];if(s&&s.d===d)x+=Math.round(m.w*XP.mlHour);}
+  const C0=compute();for(const k of SK)for(const m of C0.X[k].items){const s=S[k][m.id];if(s&&s.d===d)x+=Math.round(m.w*XP.mlHour);}
   const h=hab(d);for(const k of["q","g","x","r"])if(h[k])x+=XP[k];x+=(h.o||0)*XP.out;
   for(const c of Object.values(S.custom))if(c&&c.done&&c.doneOn===d)x+=XP.custom;
   if(isPerfect(d))x+=XP.perfect;
@@ -218,7 +220,7 @@ function game(){
   if(GCACHE)return GCACHE;
   let xp=0,hard=0,revs=0,gym=0,perfect=0;
   for(const p of DATA.problems){const s=S.dsa[p.id];if(!s)continue;if(s.d){xp+=XP[p.diff];if(p.diff==="H")hard++;}const r=s.r||[];for(const f of r)if(f){xp+=XP.rev;revs++;}}
-  const C0=compute();for(const k of["ml","fs"])for(const m of(k==="ml"?C0.ML:C0.FSI))if(itemDone(k,m.id))xp+=Math.round(m.w*XP.mlHour);
+  const C0=compute();for(const k of SK)for(const m of C0.X[k].items)if(itemDone(k,m.id))xp+=Math.round(m.w*XP.mlHour);
   for(const id of Object.keys(S.tasks)){const m=MODS.find(x=>x.id===id);xp+=m?XP[m.track]||80:(id.startsWith("cert")?XP.cert:XP.career);}
   for(const[d,h]of Object.entries(S.habits)){if(!h)continue;for(const k of["q","g","x","r"])if(h[k])xp+=XP[k];xp+=(h.o||0)*XP.out;if(h.x)gym++;if(isPerfect(d)){xp+=XP.perfect;perfect++;}}
   for(const c of Object.values(S.custom))if(c&&c.done)xp+=XP.custom;
@@ -251,6 +253,9 @@ function game(){
     ["fsb","🧱","Backend Builder","Finish the backend block (F2)",fsecDone("F2")],
     ["fsf","🎨","Frontend Forger","Finish the frontend block (F4)",fsecDone("F4")],
     ["fsall","🚀","Full-stack Unlocked","Finish the whole full-stack sheet",DATA.fs.every(m=>fsDone(m.id))],
+    ["aiall","🤖","AI Engineer","Finish the whole AI sheet",DATA.ai.every(m=>itemDone("ai",m.id)||m.kind==="stretch")],
+    ["dcall","☁️","Cloud Captain","Finish the DevOps + Cloud sheet",DATA.dc.every(m=>itemDone("dc",m.id)||m.kind==="stretch")],
+    ["mlall","📈","Model Maker","Finish the classical ML sheet",DATA.cml.every(m=>itemDone("cml",m.id)||m.kind==="stretch")],
     ["cert","📜","Certified","Pass your first certification",["cert1","cert2","cert3"].some(id=>S.tasks[id])],
     ["apps10","📨","In the Game","10 applications sent",S.apps.filter(a=>a.stage!=="Target").length>=10],
     ["intv","🎤","Interview Unlocked","Reach an interview",S.apps.some(a=>a.stage==="Interview"||a.stage==="Offer")],
@@ -262,8 +267,7 @@ function quests(d){
   const C=compute();const a=(C.byDate[d]||[]),m=(C.mlByDate[d]||[]);const h=hab(d);const due=revDue(d).length;const ty=dayType(d);
   const q=[];
   if(a.length)q.push({k:"a2z",name:"Clear today's A2Z",have:a.filter(p=>isDone(p.id)).length,need:a.length,xp:a.reduce((s,p)=>s+XP[p.diff],0)});
-  if(m.length)q.push({k:"ml",name:"Finish today's CS & design items",have:m.filter(x=>mlDone(x.id)).length,need:m.length,xp:m.reduce((s,x)=>s+Math.round(x.w*XP.mlHour),0)});
-  const f=(C.fsByDate[d]||[]);if(f.length)q.push({k:"fs",name:"Finish today's full-stack items",have:f.filter(x=>fsDone(x.id)).length,need:f.length,xp:f.reduce((s,x)=>s+Math.round(x.w*XP.mlHour),0)});
+  for(const sh of DATA.sheets){const L=C.X[sh.k].byDate[d]||[];if(L.length)q.push({k:sh.k,name:`${sh.icon} Today's ${sh.tab} items`,have:L.filter(x=>itemDone(sh.k,x.id)).length,need:L.length,xp:L.reduce((s,x)=>s+Math.round(x.w*XP.mlHour),0)});}
   if(ty==="sat"||due)q.push({k:"rev",name:due?`Re-solve ${due} due problem${due>1?"s":""}`:"Revision session",have:h.r?1:0,need:1,xp:XP.r,hab:"r"});
   q.push({k:"q",name:"LeetCode daily question",have:h.q?1:0,need:1,xp:XP.q,hab:"q"});
   q.push({k:"g",name:"Push to GitHub",have:h.g?1:0,need:1,xp:XP.g,hab:"g"});
@@ -306,15 +310,14 @@ function probRow(p,o){o=o||{};const x=S.dsa[p.id]||{};const done=!!x.d,skip=isSk
   <div><div class="ptitle">${esc(p.title)}</div><div class="pmeta">${meta.join(" · ")} ${rev}</div></div>
   <div class="plinks">${o.revBtn||""}<a href="${lcUrl(p.q)}" target="_blank" rel="noopener">LeetCode</a><a href="${gfgUrl(p.q)}" target="_blank" rel="noopener">GFG</a><a href="${ytUrl(p.q)}" target="_blank" rel="noopener">Video</a>
   <button class="star ${x.s?"on":""}" data-a="star" data-id="${p.id}" aria-label="Mark as hard for me" title="Hard for me">★</button>${done?"":p.opt?`<button class="mini" data-a="incP" data-id="${p.id}">${x.inc?"Remove":"Add to plan"}</button>`:`<button class="mini" data-a="skipP" data-id="${p.id}">${skip?"Restore":"Skip"}</button>`}</div></div>`;}
-function mlRow(m,o,kind){o=o||{};kind=kind||"ml";const x=S[kind][m.id]||{};const done=!!x.d,skip=isSkip(kind,m.id);const C=compute();const live=kind==="ml"?C.mlLive:C.fsLive;
+function mlRow(m,o,kind){o=o||{};kind=kind||"ml";const x=S[kind][m.id]||{};const done=!!x.d,skip=isSkip(kind,m.id);const C=compute();const live=C.X[kind].live;
   const meta=[`<span class="pill k-${m.kind}">${KIND[m.kind]||"Learn"}</span>`];if(m.iv)meta.push(`<span class="pill acc">Interview</span>`);if(m.opt)meta.push(`<span class="pill">Optional</span>`);
   meta.push(`<span class="xpc">+${Math.round(m.w*XP.mlHour)} XP</span>`,`${m.sec} · ${+(+m.w).toFixed(1)} h`);
   if(o.showDate&&!done&&!skip&&live[m.id])meta.push(`planned ${fmt(live[m.id])}`);if(done)meta.push(`done ${fmt(x.d)}`);if(skip)meta.push("skipped");
   if(!o.showDate&&!done&&live[m.id]&&live[m.id]<UI.sel)meta.push(`<span class="pill warn">continued from ${fmt(live[m.id])}</span>`);
-  const ta=kind==="ml"?"toggleM":"toggleF",sa=kind==="ml"?"skipM":"skipF";
-  return `<div class="prob ${done?"done":""} ${skip?"skipped":""}"><button class="chk" data-a="${ta}" data-id="${m.id}" aria-pressed="${done}" aria-label="${done?"Mark not done":"Mark done"}: ${esc(m.title)}">✓</button>
+  return `<div class="prob ${done?"done":""} ${skip?"skipped":""}"><button class="chk" data-a="toggleS" data-k="${kind}" data-id="${m.id}" aria-pressed="${done}" aria-label="${done?"Mark not done":"Mark done"}: ${esc(m.title)}">✓</button>
   <div><div class="ptitle">${esc(m.title)}</div>${m.detail?`<div class="pdet small muted">${esc(m.detail)}</div>`:""}<div class="pmeta">${meta.join(" · ")}</div></div>
-  <div class="plinks">${(m.res||[]).slice(0,2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>`).join("")}${m.kind==="extra"?`<button class="mini danger" data-a="delX" data-id="${m.id}">Remove</button>`:""}${done?"":`<button class="mini" data-a="${sa}" data-id="${m.id}">${skip?"Restore":"Skip"}</button>`}</div></div>`;}
+  <div class="plinks">${(m.res||[]).slice(0,2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>`).join("")}${m.kind==="extra"?`<button class="mini danger" data-a="delX" data-id="${m.id}">Remove</button>`:""}${done?"":`<button class="mini" data-a="skipS" data-k="${kind}" data-id="${m.id}">${skip?"Restore":"Skip"}</button>`}</div></div>`;}
 function modCard(m,d){const[st,cls]=statusOf(m.id,m.start,m.end,d);const done=!!S.tasks[m.id];const xp=XP[m.track]||XP.career;
   const res=m.res&&m.res.length?`<div class="res">${m.res.map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>`).join("")}</div>`:"";
   const when=m.start?`${fmt(m.start)}${m.end!==m.start?" → "+fmt(m.end):""}`:"";
@@ -337,8 +340,8 @@ function heroBar(){const G=game();const pct=(G.xp-G.cur)/(G.next-G.cur);
 /* ================= views ================= */
 function vToday(){
   const C=compute();const d=UI.sel;const t=todayISO();const ls=liveStart();const type=dayType(d);const past=d<ls;
-  let a2z=C.byDate[d]||[],mls=C.mlByDate[d]||[],fss=C.fsByDate[d]||[];let missed=0;
-  if(past){a2z=DATA.problems.filter(p=>S.dsa[p.id]&&S.dsa[p.id].d===d);mls=C.ML.filter(m=>S.ml[m.id]&&S.ml[m.id].d===d);fss=C.FSI.filter(m=>S.fs[m.id]&&S.fs[m.id].d===d);missed=DATA.problems.filter(p=>C.base[p.id]===d&&!isDone(p.id)).length;}
+  let a2z=C.byDate[d]||[];let missed=0;const shs={};for(const k of SK)shs[k]=C.X[k].byDate[d]||[];
+  if(past){a2z=DATA.problems.filter(p=>S.dsa[p.id]&&S.dsa[p.id].d===d);for(const k of SK)shs[k]=C.X[k].items.filter(m=>S[k][m.id]&&S[k][m.id].d===d);missed=DATA.problems.filter(p=>C.base[p.id]===d&&!isDone(p.id)).length;}
   const due=revDue(d<t?d:t);const mods=modsOn(d);const car=careerOn(d);const mine=customOn(d);const h=hab(d);
   const isOff=type==="off";const canOff=!past&&type!=="sun"&&type!=="exam";const rest=type==="sun"||isOff||type==="exam";
   const qs=quests(d);const qDone=qs.filter(q=>q.have>=q.need).length;
@@ -356,8 +359,7 @@ function vToday(){
     ${type==="sat"?`<div class="card"><h2>Saturday revision</h2><p class="small muted" style="margin:0 0 8px">Re-solve from a blank file. Then the starred ones. Keep it light.</p>${due.length?`<div class="plist">${due.map(x=>probRow(x.p,{extra:`<span class="pill warn">Day ${OFF[x.k]} re-solve</span>`,revBtn:`<button class="btn sm primary" data-a="rev" data-id="${x.p.id}" data-k="${x.k}">Re-solved +${XP.rev}</button>`})).join("")}</div>`:`<p class="muted">Nothing due. Re-solve your starred problems.</p>`}${starList()}</div>`:""}
     ${a2z.length||type!=="sat"?`<div class="card"><div class="row" style="justify-content:space-between"><h2>${past?"A2Z solved":"Striver A2Z"}</h2><span class="small muted">${a2z.filter(p=>isDone(p.id)).length}/${a2z.length}</span></div>
       ${a2z.length?`<div class="plist">${a2z.map(p=>probRow(p)).join("")}</div>`:`<p class="muted">${past?"Nothing logged.":"No new A2Z today."}</p>`}${missed?`<p class="small muted">${missed} planned problem(s) moved forward automatically.</p>`:""}</div>`:""}
-    ${mls.length?`<div class="card"><div class="row" style="justify-content:space-between"><h2>${past?"CS & design done":"CS & system design"}</h2><a class="small" href="#ml">Whole sheet →</a></div><div class="plist">${mls.map(m=>mlRow(m,{},"ml")).join("")}</div></div>`:""}
-    ${fss.length?`<div class="card"><div class="row" style="justify-content:space-between"><h2>${past?"Full-stack done":"Full-stack sheet"}</h2><a class="small" href="#fs">Whole full-stack sheet →</a></div><div class="plist">${fss.map(m=>mlRow(m,{},"fs")).join("")}</div></div>`:""}
+    ${DATA.sheets.map(sh=>shs[sh.k].length?`<div class="card sheetcard" style="--sc:var(--t-${sh.k})"><div class="row" style="justify-content:space-between"><h2><span class="emo">${sh.icon}</span> ${esc(sh.tab)}${past?" · done":""}</h2><a class="small" href="#${sh.k}">Whole sheet →</a></div><div class="plist">${shs[sh.k].map(m=>mlRow(m,{},sh.k)).join("")}</div></div>`:"").join("")}
     ${type!=="sat"&&due.length&&!past?`<div class="card"><h2>Revision queue · ${due.length}</h2><p class="small muted" style="margin:0 0 6px">Do these in a quiet slot, or save them for Saturday.</p><div class="plist">${due.slice(0,6).map(x=>probRow(x.p,{extra:`<span class="pill warn">Day ${OFF[x.k]} re-solve</span>`,revBtn:`<button class="btn sm primary" data-a="rev" data-id="${x.p.id}" data-k="${x.k}">Re-solved +${XP.rev}</button>`})).join("")}</div></div>`:""}
     ${mods.length+car.length?`<div class="card"><h2>Career &amp; certifications</h2><div class="tasks" style="margin-top:8px">${mods.map(m=>modCard(m,d)).join("")}${car.map(c=>modCard(c,d)).join("")}</div></div>`:""}
   </div><div class="stack">
@@ -379,32 +381,28 @@ function vMap(){const C=compute();const t=todayISO();
     return {s,i,ps,dn,pct,started,cleared,end};}).filter(Boolean);
   const curIdx=worlds.findIndex(w=>!w.cleared);
   const tree=(items,live,kind)=>secsOf(items).map(s=>{const ms=items.filter(m=>m.sec===s.sec);const dn=ms.filter(m=>itemDone(kind,m.id)).length;return {s,ms,dn,pct:dn/ms.length,end:live[ms[ms.length-1].id]};});
-  const secs=tree(C.ML,C.mlLive,"ml"),fsecs=tree(C.FSI,C.fsLive,"fs");
-  const mcur=secs.findIndex(x=>x.dn<x.ms.length),fcur=fsecs.findIndex(x=>x.dn<x.ms.length);
-  const zone=(x,i,cur,a)=>`<button class="world ${x.dn===x.ms.length?"cleared":i===cur?"current":x.dn?"started":"locked"}" data-a="${a}" data-sec="${x.s.sec}">${ring(x.pct,56,6,x.s.sec,"",a==="goSec"?"ml":"")}<span class="wdesc">${esc(x.s.name)}</span><span class="wmeta mono">${x.dn}/${x.ms.length} · ${x.dn===x.ms.length?"Mastered":"ends "+fmt(x.end)}</span>${i===cur?`<span class="you">Current</span>`:""}</button>`;
-  return `${heroBar()}<div class="dayhead"><div><h1>World map</h1><div class="small muted">Phase 1: A2Z worlds + CS &amp; design zones. Phase 2: the full-stack path. ML, AI and DevOps zones appear once we sort them.</div></div></div>
+
+  const zone=(x,i,cur,a)=>`<button class="world ${x.dn===x.ms.length?"cleared":i===cur?"current":x.dn?"started":"locked"}" data-a="goSec" data-k="${a}" data-sec="${x.s.sec}">${ring(x.pct,56,6,x.s.sec,"","ml")}<span class="wdesc">${esc(x.s.name)}</span><span class="wmeta mono">${x.dn}/${x.ms.length} · ${x.dn===x.ms.length?"Mastered":"ends "+fmt(x.end)}</span>${i===cur?`<span class="you">Current</span>`:""}</button>`;
+  return `${heroBar()}<div class="dayhead"><div><h1>World map</h1><div class="small muted">Every world and zone in your plan. Tap one to jump to it.</div></div></div>
   <h2 class="sech">Striver A2Z worlds</h2>
   <div class="worlds">${worlds.map(w=>`<button class="world ${w.cleared?"cleared":w===worlds[curIdx]?"current":w.started?"started":"locked"}" data-a="goStep" data-step="${w.s.step}">
     <span class="wicon" aria-hidden="true">${WORLD_ICON[w.i]||"⭐"}</span>${ring(w.pct,64,7,Math.round(w.pct*100)+"%","",w.cleared?"done":"")}
     <span class="wname">World ${w.s.step}</span><span class="wdesc">${esc(w.s.name.replace(/\[.*?\]/g,"").trim())}</span><span class="wmeta mono">${w.dn}/${w.ps.length} · ${w.cleared?"Cleared":"ends "+fmt(w.end)}</span>
     ${w===worlds[curIdx]?`<span class="you">You are here</span>`:""}${w===worlds[worlds.length-1]?`<span class="boss">BOSS</span>`:""}</button>`).join("")}</div>
-  <h2 class="sech">CS fundamentals + system design (Phase 1)</h2>
-  <div class="worlds ml">${secs.map((x,i)=>zone(x,i,mcur,"goSec")).join("")}</div>
-  <h2 class="sech">Full-stack path (Phase 2)</h2>
-  <div class="worlds ml">${fsecs.map((x,i)=>zone(x,i,fcur,"goFsec")).join("")}</div>`;}
+  ${DATA.sheets.map(sh=>{const xs=tree(C.X[sh.k].items,C.X[sh.k].live,sh.k);const cur=xs.findIndex(x=>x.dn<x.ms.length);return `<h2 class="sech">${sh.icon} ${esc(sh.title)}</h2><div class="worlds ml">${xs.map((x,i)=>zone(x,i,cur,sh.k)).join("")}</div>`;}).join("")}`;}
 
 function vWeek(){const C=compute();const mon=mondayOf(UI.sel);const days=[...Array(7)].map((_,i)=>addDays(mon,i));const t=todayISO();
-  const ps=days.flatMap(d=>C.byDate[d]||[]),ms=days.flatMap(d=>C.mlByDate[d]||[]),fz=days.flatMap(d=>C.fsByDate[d]||[]);
-  const steps=[...new Set(ps.map(p=>"A2Z World "+p.step+": "+p.stepName))],secs=[...new Set(ms.map(m=>"CS & design "+m.sec+": "+m.secName).concat(fz.map(m=>"Full-stack "+m.sec+": "+m.secName)))];
+  const ps=days.flatMap(d=>C.byDate[d]||[]),ms=days.flatMap(d=>SK.flatMap(k=>(C.X[k].byDate[d]||[]).map(m=>Object.assign({_k:k},m)))),fz=[];
+  const steps=[...new Set(ps.map(p=>"A2Z World "+p.step+": "+p.stepName))],secs=[...new Set(ms.map(m=>SH(m._k).tab+" "+m.sec+": "+m.secName).concat(fz.map(m=>"Full-stack "+m.sec+": "+m.secName)))];
   const mods=C.mods.filter(m=>m.start&&m.start<=days[6]&&m.end>=days[0]);
   const wxp=days.reduce((a,d)=>a+xpForDay(d),0);
   return `<div class="dayhead"><div class="daynav"><button class="btn" data-a="wk" data-n="-7" aria-label="Previous week">‹</button><button class="btn" data-a="wk" data-n="7" aria-label="Next week">›</button><button class="btn" data-a="goToday">This week</button></div>
-  <div><h1>Week of ${fmt(mon,{day:"numeric",month:"long"})}</h1><div class="small muted">${ps.length} A2Z · ${ms.length} CS &amp; design · ${fz.length} full-stack · ${wxp} XP earned</div></div></div>
+  <div><h1>Week of ${fmt(mon,{day:"numeric",month:"long"})}</h1><div class="small muted">${ps.length} A2Z · ${ms.length} sheet items · ${wxp} XP earned</div></div></div>
   <div class="card"><h3>This week's mission</h3><ul class="clean">${steps.concat(secs).map(s=>`<li>${esc(s)}</li>`).join("")}${mods.map(m=>`<li><span class="tr tr-${m.track}">${TRACK[m.track]}</span> ${esc(m.title)} ${S.tasks[m.id]?'<span class="pill ok">Done</span>':""}</li>`).join("")}</ul></div>
-  <div class="week">${days.map(d=>{const a=C.byDate[d]||[],m=C.mlByDate[d]||[],f=C.fsByDate[d]||[],mine=customOn(d);const ty=dayType(d);const pf=isPerfect(d);
+  <div class="week">${days.map(d=>{const a=C.byDate[d]||[],m=SK.flatMap(k=>(C.X[k].byDate[d]||[]).map(x=>Object.assign({_k:k},x))),f=[],mine=customOn(d);const ty=dayType(d);const pf=isPerfect(d);
     return `<button class="wd ${d===t?"today":""} ${ty==="sun"||ty==="off"?"restd":""} ${pf?"perfect":""}" data-a="open" data-d="${d}"><span class="dn">${fmt(d,{weekday:"short",day:"numeric"})}${pf?" ⭐":""}</span><span class="small muted">${esc(routine(routineKey(d)).name)}</span>
     ${a.length?`<span class="small"><b>${a.filter(p=>isDone(p.id)).length}/${a.length}</b> A2Z</span><ul>${a.slice(0,4).map(p=>`<li class="${isDone(p.id)?"d":""}">${esc(p.title)}</li>`).join("")}${a.length>4?`<li>+${a.length-4} more</li>`:""}</ul>`:""}
-    ${m.length?`<span class="small"><b>${m.filter(x=>mlDone(x.id)).length}/${m.length}</b> CS &amp; design</span><ul>${m.map(x=>`<li class="${mlDone(x.id)?"d":""}">${esc(x.title)}</li>`).join("")}</ul>`:""}
+    ${m.length?`<span class="small"><b>${m.filter(x=>itemDone(x._k,x.id)).length}/${m.length}</b> sheet items</span><ul>${m.map(x=>`<li class="${itemDone(x._k,x.id)?"d":""}">${SH(x._k).icon} ${esc(x.title)}</li>`).join("")}</ul>`:""}
     ${f.length?`<span class="small"><b>${f.filter(x=>fsDone(x.id)).length}/${f.length}</b> full-stack</span><ul>${f.map(x=>`<li class="${fsDone(x.id)?"d":""}">${esc(x.title)}</li>`).join("")}</ul>`:""}
     ${mine.length?`<span class="small"><b>${mine.filter(c=>c.done).length}/${mine.length}</b> mine</span>`:""}
     <span class="small muted">🏋️ ${esc(gymOn(d).title||"")}</span></button>`;}).join("")}</div>`;}
@@ -412,12 +410,12 @@ function vWeek(){const C=compute();const mon=mondayOf(UI.sel);const days=[...Arr
 function vMonth(){const C=compute();const ym=UI.month||UI.sel.slice(0,7);const[y,mo]=ym.split("-").map(Number);const first=`${ym}-01`;
   const n=new Date(Date.UTC(y,mo,0)).getUTCDate();const lead=(dow(first)+6)%7;const t=todayISO();const cells=[];
   for(let i=0;i<lead;i++)cells.push(`<div class="cell empty"></div>`);
-  for(let i=1;i<=n;i++){const d=`${ym}-${pad(i)}`;const a=(C.byDate[d]||[]).length,m=(C.mlByDate[d]||[]).length+(C.fsByDate[d]||[]).length;const ty=dayType(d);const sc=dayScore(d);
+  for(let i=1;i<=n;i++){const d=`${ym}-${pad(i)}`;const a=(C.byDate[d]||[]).length,m=SK.reduce((s,k)=>s+(C.X[k].byDate[d]||[]).length,0);const ty=dayType(d);const sc=dayScore(d);
     const lab=ty==="sun"?"Rest":ty==="off"?"Off":ty==="exam"?"Exams":(a||m?`${a}+${m}`:(ty==="sat"?"Revision":""));
     cells.push(`<button class="cell s${sc} ${d===t?"today":""} ${ty==="off"?"offc":""}" data-a="open" data-d="${d}" aria-label="${fmtLong(d)}"><span class="n">${i}${isPerfect(d)?" ⭐":""}</span><span class="c">${lab}</span></button>`);}
   const prev=parse(first);prev.setUTCMonth(prev.getUTCMonth()-1);const next=parse(first);next.setUTCMonth(next.getUTCMonth()+1);
   const steps=[...new Set(DATA.problems.filter(p=>(C.live[p.id]||"").startsWith(ym)).map(p=>"World "+p.step))];
-  const secs=[...new Set(C.ML.filter(m=>(C.mlLive[m.id]||"").startsWith(ym)).map(m=>m.sec).concat(C.FSI.filter(m=>(C.fsLive[m.id]||"").startsWith(ym)).map(m=>m.sec)))];
+  const secs=[...new Set(SK.flatMap(k=>C.X[k].items.filter(m=>(C.X[k].live[m.id]||"").startsWith(ym)).map(m=>SH(k).icon+" "+m.sec)))];
   const g=DATA.monthGates[ym];
   return `<div class="dayhead"><div class="daynav"><button class="btn" data-a="mo" data-m="${iso(prev).slice(0,7)}" aria-label="Previous month">‹</button><button class="btn" data-a="mo" data-m="${iso(next).slice(0,7)}" aria-label="Next month">›</button></div>
   <div><h1>${parse(first).toLocaleDateString("en-IN",{timeZone:"UTC",month:"long",year:"numeric"})}</h1></div></div>
@@ -441,12 +439,11 @@ function vA2Z(){const C=compute();const total=DATA.problems.filter(p=>!p.opt||(S
     return `<details class="step" id="step-${s.step}" data-step="${s.step}" data-kind="a2z" ${open?"open":""}><summary><div><h3>${WORLD_ICON[s.step-1]||""} World ${s.step}: ${esc(s.name)}</h3><div class="small muted mono">${ps.length?`${fmt(d0)} → ${fmt(d1)} · ${ps.length} core`:"optional world"}${all.length>ps.length?` · ${all.length-ps.length} optional`:""}</div></div><div class="bar"><span style="width:${ps.length?(dn/ps.length*100).toFixed(1):0}%"></span></div><span class="mono small">${dn}/${ps.length}</span></summary>
     <div class="body">${open?lecs.map(l=>{const lp=vis.filter(p=>p.lec===l);if(!lp.length)return"";return `<div class="lec"><h4>${esc(lp[0].lecName)}</h4><div class="plist">${lp.map(p=>probRow(p,{showDate:true})).join("")}</div></div>`;}).join(""):""}</div></details>`;}).join("")}`;}
 
-function vSheet(kind){const C=compute();const items=kind==="ml"?C.ML:C.FSI;const live=kind==="ml"?C.mlLive:C.fsLive;const base=kind==="ml"?C.mlBase:C.fsBase;const openS=kind==="ml"?UI.mlopen:UI.fsopen;
+function vSheet(kind){const C=compute();const sh=SH(kind);const items=C.X[kind].items;const live=C.X[kind].live;const base=C.X[kind].base;const openS=UI.sopen[kind];
   const total=items.length,done=items.filter(m=>itemDone(kind,m.id)).length,hrs=items.reduce((a,m)=>a+(+m.w),0),hd=items.filter(m=>itemDone(kind,m.id)).reduce((a,m)=>a+(+m.w),0);
   const t=todayISO(),pl=countBy(base,addDays(t,-1));const f=UI.filter,q=UI.q.trim().toLowerCase();
   const match=m=>{const x=S[kind][m.id]||{};if(f==="todo"&&(x.d||x.k))return false;if(f==="done"&&!x.d)return false;if(f==="skip"&&!isSkip(kind,m.id))return false;if(q&&!m.title.toLowerCase().includes(q))return false;return true;};const any=f!=="all"||q;
-  const title=kind==="ml"?"CS fundamentals + system design":"Full-stack sheet";
-  const lead=kind==="ml"?"Phase 1. Order: OOP → OS → SQL → DBMS → Networks → LLD → HLD. Claude writes the study notes for every item (ask for the week's pages); the links are the go-deeper sources. Each topic ends with a quiz.":"Phase 2, starts automatically when the CS & design sheet is finished. Harkirat Singh's 100xDevs course is the spine (Course items); GAP items cover the ~30% it doesn't, from Claude's notes + docs. Loop: learn → rebuild without help → add to the flagship → Claude review.";
+  const title=sh.icon+" "+sh.title;const lead=sh.lead;
   const exs=Object.entries(S.extra).filter(([,e])=>e&&e.track===kind);
   return `<div class="dayhead"><div><h1>${title}</h1><div class="small muted">${lead} ${total} items, about ${Math.round(hrs)} hours. Finish line: <b>${fmtY(maxDate(live))}</b>.</div></div></div>
   <div class="kpis"><div class="kpi"><div class="l">Done</div><div class="v">${done}/${total}</div><div class="bar"><span style="width:${hrs?(hd/hrs*100).toFixed(1):0}%"></span></div><div class="s muted">${Math.round(hd)} of ${Math.round(hrs)} h</div></div>
@@ -456,11 +453,11 @@ function vSheet(kind){const C=compute();const items=kind==="ml"?C.ML:C.FSI;const
     <p class="small muted" style="margin:4px 0 0">Add any topic you want to learn. It gets scheduled into this sheet's daily slot, earns XP and shifts with days off.</p>
     ${UI.exForm?`<form id="exf" class="row" style="margin-top:10px;align-items:flex-end" data-track="${kind}"><label class="f" style="flex:1;min-width:200px">What will you build or learn?<input id="ex_t" required placeholder="e.g. Build a Kafka consumer for chat events"></label><label class="f">Hours<input id="ex_w" type="number" min="0.5" max="40" step="0.5" value="2" style="width:90px"></label><label class="f">Schedule it<select id="ex_p"><option value="next">Next (before current items)</option><option value="end">At the end</option></select></label><button class="btn primary" type="submit">Add</button></form>`:""}
     ${exs.length?`<div class="plist" style="margin-top:8px">${items.filter(m=>m.kind==="extra").map(m=>mlRow(m,{showDate:true},kind)).join("")}</div>`:""}</div>
-  ${filterBar(kind==="ml"?"qml":"qfs",false)}
+  ${filterBar("qs",false)}
   ${secsOf(items).map(s=>{const ms=items.filter(m=>m.sec===s.sec);const dn=ms.filter(m=>itemDone(kind,m.id)).length;const vis=ms.filter(match);if(any&&!vis.length)return"";const open=any||openS[s.sec];
     return `<details class="step" id="sec-${kind}-${s.sec}" data-step="${s.sec}" data-kind="${kind}" ${open?"open":""}><summary><div><h3>${esc(s.sec)} · ${esc(s.name)}</h3><div class="small muted mono">${fmt(live[ms[0].id])} → ${fmt(live[ms[ms.length-1].id])} · ${Math.round(ms.reduce((a,m)=>a+(+m.w),0))} h</div></div><div class="bar"><span style="width:${(dn/ms.length*100).toFixed(1)}%"></span></div><span class="mono small">${dn}/${ms.length}</span></summary>
     <div class="body">${open?`<div class="plist">${vis.map(m=>mlRow(m,{showDate:true},kind)).join("")}</div>`:""}</div></details>`;}).join("")}`;}
-const vML=()=>vSheet("ml"),vFS=()=>vSheet("fs");
+const vML=()=>vSheet("ml"),vFS=()=>vSheet("fs"),vAI=()=>vSheet("ai"),vDC=()=>vSheet("dc"),vCML=()=>vSheet("cml");
 
 function vGym(){const d=UI.sel;const G=DATA.gym;const mon=mondayOf(d);const days=[...Array(7)].map((_,i)=>addDays(mon,i));
   const lift=e=>`<div class="gxr"><span>${esc(e[0])}</span><span class="mono">${esc(e[1])}</span></div>`;
@@ -512,7 +509,7 @@ function vTrophies(){const C=compute();const G=game();const t=todayISO();
   <div class="card"><h2>Badges · ${G.badges.filter(b=>b.got).length}/${G.badges.length}</h2><div class="badges">${G.badges.map(b=>`<div class="badge ${b.got?"got":""}"><span class="bi" aria-hidden="true">${b.icon}</span><b>${esc(b.name)}</b><span>${esc(b.desc)}</span></div>`).join("")}</div></div>
   <div class="kpis"><div class="kpi"><div class="l">A2Z</div><div class="v">${G.a2z}/${DATA.problems.filter(inPlan).length}</div><div class="s muted">finish ${fmtY(maxDate(C.live))}</div></div>
   <div class="kpi"><div class="l">CS &amp; design</div><div class="v">${G.ml}/${C.ML.length}</div><div class="s muted">finish ${fmtY(maxDate(C.mlLive))}</div></div>
-  <div class="kpi"><div class="l">Full-stack</div><div class="v">${G.fsn}/${C.FSI.length}</div><div class="s muted">finish ${fmtY(maxDate(C.fsLive))}</div></div>
+  ${DATA.sheets.slice(1).map(sh=>`<div class="kpi"><div class="l">${sh.icon} ${esc(sh.tab)}</div><div class="v">${doneBy(S[sh.k],"9999")}/${C.X[sh.k].items.length}</div><div class="s muted">finish ${fmtY(maxDate(C.X[sh.k].live))}</div></div>`).join("")}
   <div class="kpi"><div class="l">Best streak</div><div class="v">${G.streak.best}</div></div><div class="kpi"><div class="l">Perfect days</div><div class="v">${G.perfect}</div></div>
   <div class="kpi"><div class="l">Hards</div><div class="v">${G.hard}</div></div><div class="kpi"><div class="l">Gym days</div><div class="v">${G.gym}</div></div></div>
   <div class="card"><h2>2027 at a glance</h2><div class="heat-wrap"><div class="heat">${cells.join("")}</div></div><div class="legend" style="margin-top:8px">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</div></div>
@@ -526,7 +523,7 @@ function vSettings(){const C=compute();const offs=Object.keys(S.set.off||{}).sor
   <div class="card"><h2>Plan settings</h2><div class="stack" style="gap:12px">
     <label class="f">Internship start date<input type="date" id="internStart" value="${esc(internStart())}" style="max-width:220px"></label>
     <label class="row" style="gap:8px"><input type="checkbox" id="satExtra" ${S.set.satExtra?"checked":""}> Add 2 hours of extra A2Z on Saturdays (18:15–20:15)</label>
-    <div class="note small">With these settings: A2Z core finishes <b>${fmtY(maxDate(C.live))}</b> · CS &amp; design <b>${fmtY(maxDate(C.mlLive))}</b> · full-stack <b>${fmtY(maxDate(C.fsLive))}</b>.</div></div></div>
+    <div class="note small">With these settings: A2Z core finishes <b>${fmtY(maxDate(C.live))}</b> ${DATA.sheets.map(sh=>` · ${esc(sh.tab)} <b>${fmtY(maxDate(C.X[sh.k].live))}</b>`).join("")}.</div></div></div>
   <div class="card"><h2>Edit your daily timings</h2><p class="small muted" style="margin:0 0 8px">Change any time or activity. Changes save automatically. The problem lists don't change, only the timetable you see.</p>
     <div class="seg" role="group" aria-label="Day type">${keys.map(([k,l])=>`<button data-a="rtTab" data-k="${k}" aria-pressed="${(UI.rtOpen||"intern")===k}">${l}</button>`).join("")}</div>
     ${rtEditor(UI.rtOpen||"intern")}</div>
@@ -544,25 +541,24 @@ function rtEditor(k){const r=routine(k);const custom=!!(S.set.routines&&S.set.ro
 function ensureRt(k){const rs=Object.assign({},S.set.routines||{});if(!rs[k])rs[k]=clone(DATA.routines[k]);S.set=Object.assign({},S.set,{routines:rs});return rs[k];}
 
 /* ================= render + events ================= */
-const VIEWS={buy:vBuy,today:vToday,map:vMap,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,gym:vGym,later:vLater,career:vCareer,trophies:vTrophies,settings:vSettings};
+const VIEWS={today:vToday,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,ai:vAI,dc:vDC,cml:vCML,gym:vGym,career:vCareer,buy:vBuy,map:vMap,trophies:vTrophies,settings:vSettings,later:vLater};
 function route(){const h=(location.hash||"#today").slice(1);return VIEWS[h]?h:"today";}
 function render(){if(!DATA)return;const v=route();
   document.querySelectorAll("#tabs a").forEach(a=>{if(a.getAttribute("href")==="#"+v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
   const G=game();const lb=document.getElementById("lvbadge");if(lb)lb.innerHTML=`<span class="mono">Lv ${G.level}</span> · 🔥 ${G.streak.cur}`;
   const el=document.getElementById("view");const ae=document.activeElement;const kid=ae&&ae.id;const sel=kid&&ae.selectionStart;
   el.innerHTML=VIEWS[v]();if(kid){const n=document.getElementById(kid);if(n&&n.tagName!=="BUTTON"){n.focus();try{n.setSelectionRange(sel,sel);}catch(e){}}}}
-window.addEventListener("hashchange",()=>{UI.q="";UI.filter=route()==="a2z"?"core":"all";render();window.scrollTo(0,0);});
+function enter(){const v=document.getElementById("view");v.classList.remove("enter");void v.offsetWidth;v.classList.add("enter");clearTimeout(enter.t);enter.t=setTimeout(()=>v.classList.remove("enter"),900);}
+window.addEventListener("hashchange",()=>{enter();UI.q="";UI.filter=route()==="a2z"?"core":"all";render();window.scrollTo(0,0);});
 const stamp=()=>nowDay();
 function markItem(map,key,id){const x=Object.assign({},S[map][id]||{});if(x.d){delete x.d;x.r=[0,0,0];}else{x.d=stamp();x.r=[0,0,0];delete x.k;}S[map][id]=x;save(key);}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.tagName==="SELECT")return;const a=b.dataset.a,id=b.dataset.id;
   if(a==="toggleP")act(()=>markItem("dsa","dsa",id),b);
-  else if(a==="toggleM")act(()=>markItem("ml","ml",id),b);
-  else if(a==="toggleF")act(()=>markItem("fs","fs",id),b);
-  else if(a==="skipF"){const x=Object.assign({},S.fs[id]||{});x.k=!x.k;S.fs[id]=x;save("fs");render();}
+  else if(a==="toggleS"){const k=b.dataset.k;act(()=>markItem(k,k,id),b);}
+  else if(a==="skipS"){const k=b.dataset.k;const x=Object.assign({},S[k][id]||{});x.k=!x.k;S[k][id]=x;save(k);render();}
   else if(a==="delX"){const o=Object.assign({},S.extra);delete o[id];S.extra=o;save("extra");render();}
   else if(a==="exForm"){UI.exForm=!UI.exForm;render();const n=document.getElementById("ex_t");if(n)n.focus();}
-  else if(a==="goFsec"){UI.fsopen[b.dataset.sec]=true;location.hash="#fs";setTimeout(()=>{const n=document.getElementById("sec-fs-"+b.dataset.sec);if(n)n.scrollIntoView({behavior:reduced()?"auto":"smooth"});},60);}
-  else if(a==="skipP"||a==="skipM"){const map=a==="skipP"?"dsa":"ml";const x=Object.assign({},S[map][id]||{});x.k=!x.k;S[map][id]=x;save(map);render();}
+  else if(a==="skipP"){const map="dsa";const x=Object.assign({},S[map][id]||{});x.k=!x.k;S[map][id]=x;save(map);render();}
   else if(a==="paid"){const pd=Object.assign({},S.set.paid||{});if(pd[id])delete pd[id];else pd[id]=todayISO();S.set=Object.assign({},S.set,{paid:pd});save("set");render();}
   else if(a==="incP"){const x=Object.assign({},S.dsa[id]||{});x.inc=!x.inc;S.dsa[id]=x;save("dsa");render();toast(x.inc?"Added to your plan. Dates updated.":"Removed from your plan.");}
   else if(a==="star"){const x=Object.assign({},S.dsa[id]||{});x.s=!x.s;S.dsa[id]=x;save("dsa");render();}
@@ -576,15 +572,15 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
   else if(a==="moveC"){const c=Object.assign({},S.custom[id]);let n=addDays(c.date,1);if(dayType(n)==="sun")n=addDays(n,1);c.date=n;S.custom[id]=c;save("custom");toast(`Moved to ${fmt(n,{weekday:"short",day:"numeric",month:"short"})}`);render();}
   else if(a==="delC"){const o=Object.assign({},S.custom);delete o[id];S.custom=o;save("custom");render();}
   else if(a==="dayoff"){const d=b.dataset.d;const off=Object.assign({},S.set.off||{});if(off[d])delete off[d];else off[d]=true;S.set=Object.assign({},S.set,{off});save("set");render();toast(off[d]?"Day off taken. Your plan shifted forward.":"Day off cancelled.");}
-  else if(a==="day"||a==="wk"){UI.sel=clampSel(addDays(UI.sel,+b.dataset.n));UI.editC=null;render();}
+  else if(a==="day"||a==="wk"){UI.sel=clampSel(addDays(UI.sel,+b.dataset.n));UI.editC=null;render();enter();}
   else if(a==="goToday"){UI.sel=clampSel(todayISO());UI.month=null;render();}
   else if(a==="open"){UI.sel=clampSel(b.dataset.d);location.hash="#today";}
   else if(a==="goStep"){UI.open[+b.dataset.step]=true;location.hash="#a2z";setTimeout(()=>{const n=document.getElementById("step-"+b.dataset.step);if(n)n.scrollIntoView({behavior:reduced()?"auto":"smooth"});},60);}
-  else if(a==="goSec"){UI.mlopen[b.dataset.sec]=true;location.hash="#ml";setTimeout(()=>{const n=document.getElementById("sec-ml-"+b.dataset.sec);if(n)n.scrollIntoView({behavior:reduced()?"auto":"smooth"});},60);}
+  else if(a==="goSec"){const k=b.dataset.k;UI.sopen[k][b.dataset.sec]=true;location.hash="#"+k;setTimeout(()=>{const n=document.getElementById("sec-"+k+"-"+b.dataset.sec);if(n)n.scrollIntoView({behavior:reduced()?"auto":"smooth"});},60);}
   else if(a==="mo"){UI.month=b.dataset.m;render();}
   else if(a==="filter"){UI.filter=b.dataset.f;render();}
-  else if(a==="openAll"){const r=route();if(r==="ml")secsOf(compute().ML).forEach(s=>UI.mlopen[s.sec]=true);else if(r==="fs")secsOf(compute().FSI).forEach(s=>UI.fsopen[s.sec]=true);else STEPS.forEach(s=>UI.open[s.step]=true);render();}
-  else if(a==="closeAll"){const r=route();if(r==="ml")UI.mlopen={};else if(r==="fs")UI.fsopen={};else UI.open={};render();}
+  else if(a==="openAll"){const r=route();if(UI.sopen[r])secsOf(compute().X[r].items).forEach(s=>UI.sopen[r][s.sec]=true);else STEPS.forEach(s=>UI.open[s.step]=true);render();}
+  else if(a==="closeAll"){const r=route();if(UI.sopen[r])UI.sopen[r]={};else UI.open={};render();}
   else if(a==="topic"){UI.topic=b.dataset.t;render();}
   else if(a==="pickTopic"){S.set=Object.assign({},S.set,{["topic_"+UI.topic]:b.dataset.v});save("set");render();}
   else if(a==="appForm"){UI.appForm=!UI.appForm;render();}
@@ -604,7 +600,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")document.getElementB
 document.getElementById("modal").addEventListener("click",e=>{if(e.target.id==="modal")e.target.classList.remove("on");});
 function copyText(txt,outId,ok){const out=document.getElementById(outId);try{navigator.clipboard.writeText(txt).then(()=>{if(out)out.textContent=ok;},()=>showText(txt));}catch(err){showText(txt);}}
 function showText(txt){const c=document.createElement("div");c.className="card";c.innerHTML=`<h3>Copy this text</h3><textarea style="min-height:200px">${esc(txt)}</textarea>`;document.getElementById("view").prepend(c);}
-document.addEventListener("toggle",e=>{const dt=e.target;if(!(dt.matches&&dt.matches("details.step")))return;const k=dt.dataset.kind;const s=k==="a2z"?+dt.dataset.step:dt.dataset.step;const store=k==="ml"?UI.mlopen:k==="fs"?UI.fsopen:UI.open;const was=!!store[s];store[s]=dt.open;if(dt.open&&!was&&!dt.querySelector(".prob"))render();},true);
+document.addEventListener("toggle",e=>{const dt=e.target;if(!(dt.matches&&dt.matches("details.step")))return;const k=dt.dataset.kind;const s=k==="a2z"?+dt.dataset.step:dt.dataset.step;const store=UI.sopen[k]||UI.open;const was=!!store[s];store[s]=dt.open;if(dt.open&&!was&&!dt.querySelector(".prob"))render();},true);
 document.addEventListener("change",e=>{const t=e.target;
   if(t.dataset&&t.dataset.a==="stage")act(()=>{const a=S.apps.find(x=>x.id===t.dataset.id);if(a){a.stage=t.value;a.upd=todayISO();save("apps");}},t);
   else if(t.id==="internStart"&&t.value){S.set=Object.assign({},S.set,{internStart:t.value});save("set");render();}
@@ -613,7 +609,7 @@ document.addEventListener("change",e=>{const t=e.target;
 let noteTimer=null,rtTimer=null;
 document.addEventListener("input",e=>{const t=e.target;
   if(t.id==="dayNote"){const d=t.dataset.date;clearTimeout(noteTimer);noteTimer=setTimeout(()=>{const h=Object.assign({},S.habits[d]||{});h.n=t.value;S.habits[d]=h;save("habits");},700);}
-  else if(t.id==="q"||t.id==="qml"||t.id==="qfs"){UI.q=t.value;render();}
+  else if(t.id==="q"||t.id==="qs"){UI.q=t.value;render();}
   else if(t.dataset&&t.dataset.rt){const k=t.dataset.rt;const r=ensureRt(k);if(t.dataset.f==="name")r.name=t.value;else r.blocks[+t.dataset.i][+t.dataset.j]=t.value;clearTimeout(rtTimer);rtTimer=setTimeout(()=>save("set"),700);}});
 document.addEventListener("submit",e=>{const f=e.target;e.preventDefault();
   if(f.id==="appf"){const g=id=>document.getElementById(id).value.trim();if(!g("a_co"))return;
@@ -631,7 +627,7 @@ function report(){const C=compute();const G=game();const t=todayISO();const mon=
 Level ${G.level} ${G.rank} · ${G.xp} XP · streak ${G.streak.cur} (best ${G.streak.best}) · perfect days ${G.perfect}
 A2Z: ${G.a2z}/${DATA.problems.filter(inPlan).length} (plan by yesterday ${countBy(C.base,addDays(t,-1))}); this week ${a}; finish ${fmt(maxDate(C.live))}
 CS & design: ${G.ml}/${C.ML.length} (plan ${countBy(C.mlBase,addDays(t,-1))}); this week ${m}; finish ${fmt(maxDate(C.mlLive))}
-Full-stack: ${G.fsn}/${C.FSI.length} (plan ${countBy(C.fsBase,addDays(t,-1))}); finish ${fmt(maxDate(C.fsLive))}
+${DATA.sheets.slice(1).map(sh=>`${sh.tab}: ${doneBy(S[sh.k],"9999")}/${C.X[sh.k].items.length}; finish ${fmt(maxDate(C.X[sh.k].live))}`).join("\n")}
 Revision due ${revDue(t).length} · days off ${Object.keys(S.set.off||{}).length} · applications ${S.apps.length}
 Logs:\n${notes||"- none"}`;}
 
@@ -639,5 +635,5 @@ Logs:\n${notes||"- none"}`;}
 fetch("data.json").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(d=>{DATA=d;
   const s1={},s2={};for(const p of DATA.problems)if(!s1[p.step]){s1[p.step]=1;STEPS.push({step:p.step,name:p.stepName});}
   for(const ch of DATA.chains)for(const m of ch.modules)MODS.push(m);
-  UI.sel=clampSel(todayISO());UI.filter="core";loadLocal();render();connect();
+  SK=DATA.sheets.map(x=>x.k);UI.sel=clampSel(todayISO());UI.filter="core";loadLocal();render();enter();connect();
 }).catch(err=>{document.getElementById("view").innerHTML=`<div class="card"><h2>The plan didn't load</h2><p>Reload the page. If it keeps happening, tell Claude: "planner data.json failed to load (${esc(err.message)})".</p></div>`;});
