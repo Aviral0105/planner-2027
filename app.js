@@ -348,6 +348,7 @@ function vToday(){
   <div class="dayhead"><div class="daynav"><button class="btn" data-a="day" data-n="-1" aria-label="Previous day">‹</button><button class="btn" data-a="day" data-n="1" aria-label="Next day">›</button>${d!==clampSel(t)?`<button class="btn" data-a="goToday">Today</button>`:""}</div>
     <div style="flex:1;min-width:200px"><h1>${fmtLong(d)}</h1><div class="small muted">${esc(r.name)} · ${diffDays(d,DATA.planEnd)} days to 9 July (internship ends)</div></div>
     ${canOff?`<button class="btn ${isOff?"":"warnb"}" data-a="dayoff" data-d="${d}">${isOff?"Cancel day off":"Take this day off"}</button>`:""}</div>
+  ${buyDue(d).length&&d>=todayISO()?`<div class="note"><b>💳 To buy:</b> ${buyDue(d).map(b=>`${esc(b.name)} (by ${fmt(b.by)})`).join(" · ")} · <a href="#buy">Purchases →</a></div>`:""}
   ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?"Exam period: plan paused":"Day off"}</h2><p class="muted">${type==="sun"?"No study quests today. Recharge, see your people, come back hungry on Monday.":type==="exam"?"End-sem exams (7–12 Dec). Nothing is scheduled 5–15 Dec, so nothing piles up. Keep the workout going.":"Everything planned for today moved to your next study days. Tap Cancel day off to bring it back."}</p></div></div>${gymCard(d)}`:`
   <div class="grid2"><div class="stack">
     <div class="card questcard"><div class="row" style="justify-content:space-between"><h2>Today's quests</h2><span class="pill ${qDone===qs.length?"ok":"acc"}">${qDone}/${qs.length} cleared${qDone===qs.length?" · Perfect day":""}</span></div>
@@ -470,6 +471,17 @@ function vGym(){const d=UI.sel;const G=DATA.gym;const mon=mondayOf(d);const days
   <div class="grid2">${["1","2","3","4","5","6"].map(k=>{const p=G.days[k];return `<div class="card"><h3>${["","Mon","Tue","Wed","Thu","Fri","Sat"][+k]} · ${esc(p[0])}</h3><div class="small muted">${esc(p[1])}</div><div class="gx"><div class="gxh">Main lifts</div>${p[2].map(lift).join("")}</div><div class="gx"><div class="gxh">Forearms</div>${G.forearms.map(lift).join("")}</div><div class="gx"><div class="gxh">Abs</div>${p[3].map(lift).join("")}</div></div>`;}).join("")}</div>
   <div class="card"><h2>Evening run build-up</h2><div class="tbl"><table><thead><tr><th>Week</th><th>Starts</th><th>Plan (one round less / 5 min less on leg days)</th></tr></thead><tbody>${[...Array(13)].map((_,i)=>{const w=i+1;const st=addDays(DATA.start,7*i);const r=w<=6?G.run[w]:null;const t=r?`Jog ${r[0]} / walk ${r[1]} min × ${r[2]}`:`Jog ${w===7?20:w===8?25:Math.min(40,30+5*Math.floor((w-9)/2))} min straight`;return `<tr><td class="mono">${w}</td><td class="mono">${fmt(st)}</td><td>${t}</td></tr>`;}).join("")}</tbody></table></div><p class="small muted">Sunday: easy 30 min walk.</p></div>`;}
 
+function paidOn(id){return (S.set.paid||{})[id]||"";}
+function buyDue(d){return (DATA.buy||[]).filter(b=>!paidOn(b.id)&&b.type!=="optional"&&diffDays(d,b.by)<=7);}
+function vBuy(){const t=todayISO();const items=(DATA.buy||[]).slice().sort((a,b)=>a.by<b.by?-1:1);const paid=items.filter(b=>paidOn(b.id)).length;
+  const row=b=>{const pd=paidOn(b.id);const left=diffDays(t,b.by);const st=pd?`<span class="pill ok">Paid ${fmt(pd)}</span>`:left<0?`<span class="pill bad">Overdue ${-left}d</span>`:left<=7?`<span class="pill warn">Due in ${left}d</span>`:`<span class="pill">Buy by ${fmt(b.by)}</span>`;
+    return `<div class="prob ${pd?"done":""}"><button class="chk ${pd?"on":""}" data-a="paid" data-id="${b.id}" aria-label="${pd?"Mark not paid":"Mark paid"}: ${esc(b.name)}" aria-pressed="${!!pd}">✓</button>
+    <div><div class="ptitle"><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.name)}</a></div><div class="pdet small muted">${esc(b.why)}</div>
+    <div class="pmeta"><span class="pill ${b.type==="monthly"?"acc":""}">${b.type==="monthly"?"Monthly":b.type==="optional"?"Optional":"One-time"}</span> · <span class="mono">${esc(b.price)}</span> · ${st}</div></div></div>`;};
+  return `<div class="dayhead"><div><h1>Purchases</h1><div class="small muted">Everything paid in the plan, with the date to buy it by. Monthly items: buy only in the month you need them, then cancel. Tick the box when paid. ${paid}/${items.length} done.</div></div></div>
+  <div class="card"><div class="plist">${items.map(row).join("")}</div></div>
+  <div class="card small muted">Everything else in the plan is free (docs, OSTEP, ISLP, StatQuest, DeepLearning.AI short courses, Kaggle Learn, Coursera audit). Prices marked "check" weren't verified; confirm before paying.</div>`;}
+
 function vLater(){
   return `<div class="dayhead"><div><h1>Phase 2–3: not sorted yet</h1><div class="small muted">These sections stay empty until we decide them together. Nothing here is scheduled yet.</div></div></div>
   <div class="topics">${DATA.later.map(x=>`<div class="topic"><h3>${esc(x.title)}</h3><p class="small muted"><b>${esc(x.when)}</b></p><p>${esc(x.note)}</p></div>`).join("")}</div>
@@ -532,7 +544,7 @@ function rtEditor(k){const r=routine(k);const custom=!!(S.set.routines&&S.set.ro
 function ensureRt(k){const rs=Object.assign({},S.set.routines||{});if(!rs[k])rs[k]=clone(DATA.routines[k]);S.set=Object.assign({},S.set,{routines:rs});return rs[k];}
 
 /* ================= render + events ================= */
-const VIEWS={today:vToday,map:vMap,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,gym:vGym,later:vLater,career:vCareer,trophies:vTrophies,settings:vSettings};
+const VIEWS={buy:vBuy,today:vToday,map:vMap,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,gym:vGym,later:vLater,career:vCareer,trophies:vTrophies,settings:vSettings};
 function route(){const h=(location.hash||"#today").slice(1);return VIEWS[h]?h:"today";}
 function render(){if(!DATA)return;const v=route();
   document.querySelectorAll("#tabs a").forEach(a=>{if(a.getAttribute("href")==="#"+v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
@@ -551,6 +563,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
   else if(a==="exForm"){UI.exForm=!UI.exForm;render();const n=document.getElementById("ex_t");if(n)n.focus();}
   else if(a==="goFsec"){UI.fsopen[b.dataset.sec]=true;location.hash="#fs";setTimeout(()=>{const n=document.getElementById("sec-fs-"+b.dataset.sec);if(n)n.scrollIntoView({behavior:reduced()?"auto":"smooth"});},60);}
   else if(a==="skipP"||a==="skipM"){const map=a==="skipP"?"dsa":"ml";const x=Object.assign({},S[map][id]||{});x.k=!x.k;S[map][id]=x;save(map);render();}
+  else if(a==="paid"){const pd=Object.assign({},S.set.paid||{});if(pd[id])delete pd[id];else pd[id]=todayISO();S.set=Object.assign({},S.set,{paid:pd});save("set");render();}
   else if(a==="incP"){const x=Object.assign({},S.dsa[id]||{});x.inc=!x.inc;S.dsa[id]=x;save("dsa");render();toast(x.inc?"Added to your plan. Dates updated.":"Removed from your plan.");}
   else if(a==="star"){const x=Object.assign({},S.dsa[id]||{});x.s=!x.s;S.dsa[id]=x;save("dsa");render();}
   else if(a==="rev")act(()=>{const x=Object.assign({},S.dsa[id]);const r=(x.r||[0,0,0]).slice();r[+b.dataset.k]=1;x.r=r;S.dsa[id]=x;const d=UI.sel;const h=Object.assign({},S.habits[d]||{});if(!revDue(d).filter(q=>q.p.id!==id).length)h.r=true;S.habits[d]=h;save("dsa");save("habits");},b);
