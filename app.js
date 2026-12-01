@@ -262,6 +262,7 @@ function game(){
   for(const id of Object.keys(S.tasks)){const m=MODS.find(x=>x.id===id);xp+=m?XP[m.track]||80:(id.startsWith("cert")?XP.cert:XP.career);}
   for(const[d,h]of Object.entries(S.habits)){if(!h)continue;for(const k of["q","g","x","r"])if(h[k])xp+=XP[k];xp+=(h.o||0)*XP.out;if(h.x)gym++;if(isPerfect(d)){xp+=XP.perfect;perfect++;}}
   for(const c of Object.values(S.custom))if(c&&c.done)xp+=XP.custom;
+  xp+=Object.keys(S.set.projms||{}).length*XP.proj;
   for(const a of S.apps){if(a.stage!=="Target")xp+=XP.applied;if(a.stage==="Interview"||a.stage==="Offer")xp+=XP.interview;if(a.stage==="Offer")xp+=XP.offer;}
   const level=levelOf(xp),cur=LV_K*level*level,next=LV_K*(level+1)*(level+1);
   const a2z=doneBy(S.dsa,"9999"),ml=doneBy(S.ml,"9999"),fsn=doneBy(S.fs,"9999"),st=streaks();
@@ -389,6 +390,7 @@ function vToday(){
   <div class="dayhead"><div class="daynav"><button class="btn" data-a="day" data-n="-1" aria-label="Previous day">‹</button><button class="btn" data-a="day" data-n="1" aria-label="Next day">›</button>${d!==clampSel(t)?`<button class="btn" data-a="goToday">Today</button>`:""}</div>
     <div style="flex:1;min-width:200px"><h1>${fmtLong(d)}</h1><div class="small muted">${esc(r.name)} · ${diffDays(d,DATA.planEnd)} days to 9 July (internship ends)</div></div>
     ${canOff?`<button class="btn ${isOff?"":"warnb"}" data-a="dayoff" data-d="${d}">${isOff?"Cancel day off":"Take this day off"}</button>`:""}</div>
+  ${projTodayNote(d)}
   ${buyDue(d).length&&d>=todayISO()?`<div class="note"><b>💳 To buy:</b> ${buyDue(d).map(b=>`${esc(b.name)} (by ${fmt(b.by)})`).join(" · ")} · <a href="#buy">Purchases →</a></div>`:""}
   ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?"Exam period: plan paused":"Day off"}</h2><p class="muted">${type==="sun"?"No study quests today. Recharge, see your people, come back hungry on Monday.":type==="exam"?"End-sem exams (7–12 Dec). Nothing is scheduled 5–15 Dec, so nothing piles up. Keep the workout going.":"Everything planned for today moved to your next study days. Tap Cancel day off to bring it back."}</p></div></div>${gymCard(d)}`:`
   <div class="grid2"><div class="stack">
@@ -529,6 +531,22 @@ function vBuy(){const t=todayISO();const items=(DATA.buy||[]).slice().sort((a,b)
   <div class="card"><div class="plist">${items.map(row).join("")}</div></div>
   <div class="card small muted">Everything else in the plan is free (docs, OSTEP, ISLP, StatQuest, DeepLearning.AI short courses, Kaggle Learn, Coursera audit). Prices marked "check" weren't verified; confirm before paying.</div>`;}
 
+function secDate(k,sec,which){const C=compute();const X=C.X[k];if(!X)return null;
+  const its=sec?X.items.filter(m=>m.sec===sec):X.items;const ds=its.map(m=>X.live[m.id]).filter(Boolean).sort();if(!ds.length)return null;
+  if(which==="start")return ds[0];if(which==="end")return maxDate(sec?Object.fromEntries(its.map(m=>[m.id,X.live[m.id]])):X.live)||ds[ds.length-1];return ds[Math.floor(ds.length/2)];}
+function projDates(P){const st=secDate(...P.start),en=secDate(...P.end);const disc=st?(dow(st)===6?st:addDays(st,-((dow(st)+1)%7))):null;return{st,en,disc};}
+function projTodayNote(d){return (DATA.projects||[]).map(P=>{const x=projDates(P);if(!x.disc)return"";
+  if(d===x.disc)return `<div class="note projnote">${P.icon} <b>Project ${P.n} discussion day.</b> Open a chat with Claude in project L and say "Let's define Project ${P.n}". Building starts ${fmt(x.st,{weekday:"short",day:"numeric",month:"short"})}. <a href="#proj">Projects →</a></div>`;
+  const left=diffDays(d,x.disc);if(left>0&&left<=7)return `<div class="note">${P.icon} Project ${P.n} discussion in ${left} day${left>1?"s":""} (${fmt(x.disc)}). <a href="#proj">Projects →</a></div>`;return"";}).join("");}
+function vProj(){const t=todayISO();
+  return `<div class="dayhead"><div><h1>🚀 Projects</h1><div class="small muted">Two complete products you can defend line by line. Dates follow your live plan, so they move if you take days off. Each topic gets decided with Claude on its discussion day.</div></div></div>
+  ${(DATA.projects||[]).map(P=>{const x=projDates(P);const ms=P.ms.map(m=>({t:m[0],d:secDate(m[1],m[2],m[3])}));const done=S.set.projms||{};
+    return `<div class="card projcard"><div class="row" style="justify-content:space-between"><h2><span class="emo">${P.icon}</span> ${esc(P.title)}</h2><span class="pill ${x.st&&x.st<=t?"acc":""}">${x.st&&x.st<=t?"In progress":"Starts "+fmt(x.st)}</span></div>
+    <p class="small muted" style="margin:4px 0 10px">${esc(P.why)} ${esc(P.lane)}.</p>
+    <div class="kpis"><div class="kpi"><div class="l">Discussion</div><div class="v sm2">${fmt(x.disc,{weekday:"short",day:"numeric",month:"short"})}</div><div class="s muted">pick the topic with Claude</div></div><div class="kpi"><div class="l">Start building</div><div class="v sm2">${fmt(x.st,{weekday:"short",day:"numeric",month:"short"})}</div></div><div class="kpi"><div class="l">Finish</div><div class="v sm2">${fmt(x.en,{day:"numeric",month:"short"})}</div></div></div>
+    <div class="plist" style="margin-top:10px">${ms.map((m,i)=>{const id=P.id+"_"+i;const dn=!!done[id];return `<div class="prob ${dn?"done":""}"><button class="chk" data-a="projMs" data-id="${id}" aria-pressed="${dn}" aria-label="Milestone done: ${esc(m.t)}">✓</button><div><div class="ptitle">${esc(m.t)}</div><div class="pmeta">from ~${fmt(m.d)}</div></div><div></div></div>`;}).join("")}</div>
+    ${S.set["topic_"+P.id]?`<div class="note small" style="margin-top:8px"><b>Topic:</b> ${esc(S.set["topic_"+P.id])}</div>`:`<form class="row ptopic" data-p="${P.id}" style="margin-top:10px"><input name="t" placeholder="Topic (fill in after the discussion)" aria-label="Project ${P.n} topic" style="flex:1;min-width:180px"><button class="btn sm" type="submit">Save topic</button></form>`}</div>`;}).join("")}`;}
+
 function vLater(){
   return `<div class="dayhead"><div><h1>Phase 2–3: not sorted yet</h1><div class="small muted">These sections stay empty until we decide them together. Nothing here is scheduled yet.</div></div></div>
   <div class="topics">${DATA.later.map(x=>`<div class="topic"><h3>${esc(x.title)}</h3><p class="small muted"><b>${esc(x.when)}</b></p><p>${esc(x.note)}</p></div>`).join("")}</div>
@@ -591,7 +609,7 @@ function rtEditor(k){const r=routine(k);const custom=!!(S.set.routines&&S.set.ro
 function ensureRt(k){const rs=Object.assign({},S.set.routines||{});if(!rs[k])rs[k]=clone(DATA.routines[k]);S.set=Object.assign({},S.set,{routines:rs});return rs[k];}
 
 /* ================= render + events ================= */
-const VIEWS={today:vToday,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,ai:vAI,dc:vDC,cml:vCML,gym:vGym,career:vCareer,buy:vBuy,map:vMap,trophies:vTrophies,settings:vSettings,later:vLater};
+const VIEWS={today:vToday,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,ai:vAI,dc:vDC,cml:vCML,proj:vProj,gym:vGym,career:vCareer,buy:vBuy,map:vMap,trophies:vTrophies,settings:vSettings,later:vLater};
 function route(){const h=(location.hash||"#today").slice(1);return VIEWS[h]?h:"today";}
 function render(){if(!DATA)return;const v=route();
   document.querySelectorAll("#tabs a").forEach(a=>{if(a.getAttribute("href")==="#"+v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
@@ -609,6 +627,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
   else if(a==="delX"){const o=Object.assign({},S.extra);delete o[id];S.extra=o;save("extra");render();}
   else if(a==="exForm"){UI.exForm=!UI.exForm;render();const n=document.getElementById("ex_t");if(n)n.focus();}
   else if(a==="skipP"){const map="dsa";const x=Object.assign({},S[map][id]||{});x.k=!x.k;S[map][id]=x;save(map);render();}
+  else if(a==="projMs"){const pm=Object.assign({},S.set.projms||{});if(pm[id])delete pm[id];else pm[id]=todayISO();act(()=>{S.set=Object.assign({},S.set,{projms:pm});save("set");},b);}
   else if(a==="gymDay"){UI.sel=clampSel(b.dataset.d);render();}
   else if(a==="gymGo"){UI.sel=clampSel(b.dataset.d);}
   else if(a==="gDel"){const L=GL();L.logs[b.dataset.ex]=(L.logs[b.dataset.ex]||[]).filter(e=>e.date!==b.dataset.d);save("gym");render();}
@@ -674,6 +693,7 @@ document.addEventListener("submit",e=>{const f=e.target;e.preventDefault();
     act(()=>{const L=GL();const arr=(L.logs[id]||[]).filter(x=>x.date!==d);arr.push({date:d,sets});L.logs[id]=arr;
       const all=gIds(gPlan(d)).every(k=>gEntry(k,d));if(all){const h=Object.assign({},S.habits[d]||{});h.x=true;S.habits[d]=h;save("habits");}save("gym");},btn);
     const ns=gSuggest(ex,gHist(id,addDays(d,1)));toast(`<b>${esc(ex.n)} saved.</b> Next time: ${esc(ns.text)}`);return;}
+  if(f.classList.contains("ptopic")){const v=f.elements.t.value.trim();if(!v)return;S.set=Object.assign({},S.set,{["topic_"+f.dataset.p]:v});save("set");render();toast("Topic saved.");return;}
   if(f.id==="bwf"){const kg=parseFloat(document.getElementById("bw_kg").value);const d=document.getElementById("bw_d").value||todayISO();if(!(kg>0))return;const L=GL();L.body=L.body.filter(x=>x.date!==d).concat([{date:d,kg}]);save("gym");render();toast("Weight logged.");return;}
   if(f.id==="appf"){const g=id=>document.getElementById(id).value.trim();if(!g("a_co"))return;
     act(()=>{S.apps.unshift({id:"a"+Date.now().toString(36),co:g("a_co"),role:g("a_role"),tier:g("a_tier"),stage:g("a_stage"),ref:g("a_ref"),link:g("a_link"),notes:g("a_notes"),upd:todayISO()});UI.appForm=false;save("apps");},f);}
