@@ -306,6 +306,19 @@ ul.clean,ol.clean{margin:0;padding-left:20px} ul.clean li,ol.clean li{margin:4px
 @keyframes floatup{from{opacity:1;transform:translate(-50%,-10px) scale(.8)}to{opacity:0;transform:translate(-50%,-80px) scale(1.2)}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (max-width:620px){h1{font-size:24px}.hero{padding:14px}.hero .rank{font-size:21px}.stat{min-width:0;flex:1}#synctxt{display:none}main{padding:14px 12px 90px;gap:14px}.card{padding:15px}}
+
+.gex{border:1px solid var(--line);border-radius:20px;padding:13px 14px;margin-top:10px;display:flex;flex-direction:column;gap:8px;background:#fff;transition:transform .2s var(--spring),border-color .3s}
+.gex.logged{border-color:#bfeed8;background:linear-gradient(180deg,var(--done-soft),#fff)}
+.gsec{margin-top:14px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.sug{padding:9px 12px;border-radius:14px;background:var(--accent-soft);font-size:13.5px}
+.sug.up{background:var(--done-soft)} .sug.down{background:var(--warn-soft)}
+.gsets{display:flex;flex-direction:column;gap:6px}
+.gset{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.gset input{width:84px;padding:6px 10px}
+.gxr.gdone span:first-child{color:var(--muted)}
+.spark{flex:none;max-width:100%}
+.chartbox{background:linear-gradient(180deg,#fbf9ff,#fff);border-radius:16px;padding:8px;overflow:hidden}
+.chartbox .spark{width:100%;height:140px}
 </style>
 </head>
 <body>
