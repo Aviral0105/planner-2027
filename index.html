@@ -378,6 +378,78 @@ details.step > summary{padding:11px 14px}
 .restcard{padding:14px} .resticon{font-size:40px}
 .gex{padding:11px 12px;border-radius:16px}
 body::before,body::after{opacity:.35}
+
+/* ---------- study notes ---------- */
+.nhub{grid-template-columns:1fr}
+.ntile.off{opacity:.6;box-shadow:none}
+.ntabs{display:flex;flex-wrap:wrap;margin:6px 0 14px;width:fit-content;max-width:100%}
+.ncard{padding:12px 14px}
+.dia{margin:14px 0;padding:10px 6px;background:#fff;border:1px solid var(--line);border-radius:18px;overflow-x:auto}
+.dia svg{display:block;width:100%;min-width:520px;height:auto}
+.ntoc{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.nsec{margin:12px 0;padding:0}
+.nsec>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:16px 18px;cursor:pointer}
+.nsec>summary::-webkit-details-marker{display:none}
+.nsec>summary h2{margin:0;font-size:19px;flex:1}
+.nsec>summary .chev{transition:transform .25s var(--spring);color:var(--muted);font-size:22px}
+.nsec[open]>summary .chev{transform:rotate(90deg)}
+.nnum{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-weight:900;flex:none}
+.nnum.done{background:var(--done-soft);color:#13875c}
+.notes{padding:0 20px 6px;font-weight:500;font-size:15.5px;line-height:1.65;color:#332d4a}
+.notes h3{font-size:16px;margin:22px 0 8px;color:var(--accent-2);text-transform:uppercase;letter-spacing:.04em}
+.notes p{margin:8px 0}
+.notes ul{padding-left:20px;margin:6px 0}.notes li{margin:5px 0}
+.notes strong{font-weight:800;color:var(--ink)}
+.notes code{font-family:var(--f-mono);font-size:.88em;background:var(--sunk);padding:1px 6px;border-radius:6px}
+.notes .codehilite{border-radius:14px;overflow:hidden;border:1px solid var(--line);margin:12px 0}
+.notes .codehilite pre{margin:0;padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.55}
+.notes .codehilite code{background:none;padding:0;font-size:13px}
+.tblwrap{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:14px}
+.notes table,.ntbl{border-collapse:collapse;width:100%;font-size:14px}
+.notes th,.notes td,.ntbl th,.ntbl td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.notes th,.ntbl th{background:var(--sunk);font-weight:800}
+.qa{border:1px solid var(--line);border-radius:14px;margin:8px 0;background:#fffdf8}
+.qa>summary{cursor:pointer;padding:10px 14px;font-weight:800;list-style:none}
+.qa>summary::before{content:"Q ";color:var(--accent)}
+.qa>summary::-webkit-details-marker{display:none}
+.qa[open]>summary{border-bottom:1px dashed var(--line)}
+.qa-a{padding:4px 14px 8px}
+.qa-a p::before{content:"A: ";font-weight:900;color:var(--done)}
+.nfoot{display:flex;gap:8px;flex-wrap:wrap;padding:8px 20px 18px}
+.nadd{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.nadd textarea{width:100%;font:inherit;font-weight:600;border:1px solid var(--line);border-radius:14px;padding:10px 12px;resize:vertical;background:#fffef6}
+.nadd select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:6px 10px;background:#fff;max-width:240px}
+.ncols{display:flex;gap:6px}
+.ncol input{position:absolute;opacity:0;pointer-events:none}
+.ncol span{display:block;width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;background:var(--sc)}
+.ncol input:checked+span{box-shadow:0 0 0 2px var(--accent)}
+.nf button{min-width:34px}
+.c-y{--sc:#fff3b0}.c-p{--sc:#ffd9e6}.c-b{--sc:#d6ebff}.c-g{--sc:#d4f5e2}.c-v{--sc:#e9e1ff}
+.stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin:6px 0 20px}
+.sticky{position:relative;background:var(--sc);border-radius:6px 6px 18px 6px;padding:28px 14px 12px;min-height:130px;box-shadow:0 10px 18px -12px rgba(60,40,120,.45);transform:rotate(var(--rot,0deg));transition:transform .25s var(--spring),box-shadow .25s;display:flex;flex-direction:column}
+.sticky:hover{transform:rotate(0deg) translateY(-3px);box-shadow:0 16px 24px -14px rgba(60,40,120,.5)}
+.sticky p{margin:0;flex:1;font-weight:700;font-size:14.5px;line-height:1.5;color:#3a3150;white-space:pre-wrap}
+.stag{position:absolute;top:8px;left:10px;font-size:11px;font-weight:900;background:rgba(255,255,255,.7);border-radius:999px;padding:1px 8px;color:var(--muted)}
+.sact{display:flex;gap:4px;justify-content:flex-end;margin-top:8px;opacity:.35;transition:opacity .2s}
+.sticky:hover .sact,.sticky:focus-within .sact{opacity:1}
+@media (hover:none){.sact{opacity:.8}}
+.sact .mini{background:rgba(255,255,255,.7)}
+.nedit textarea{width:100%;flex:1;font:inherit;font-weight:700;font-size:14.5px;border:0;border-radius:8px;padding:8px;background:rgba(255,255,255,.65);resize:vertical;margin-bottom:8px}
+.quizq{position:relative;margin:10px 0;padding-left:62px}
+.quizq .qn{position:absolute;left:16px;top:18px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-weight:900;font-size:13px}
+.quizq.right .qn{background:var(--done-soft);color:#13875c}.quizq.wrong .qn{background:var(--bad-soft);color:#c62d4c}
+.qt{font-weight:800;margin-bottom:10px}
+.qt code,.qopt code{font-family:var(--f-mono);font-size:.88em;background:var(--sunk);padding:1px 5px;border-radius:6px}
+.qopts{display:flex;flex-direction:column;gap:6px}
+.qopt{text-align:left;font:inherit;font-weight:700;font-size:14.5px;padding:9px 14px;border-radius:14px;border:1px solid var(--line);background:#fff;cursor:pointer;transition:transform .15s var(--spring),background .15s}
+.qopt:hover:not([disabled]){transform:translateX(3px);background:var(--accent-soft)}
+.qopt[disabled]{cursor:default;opacity:.75}
+.qopt.is-a{background:var(--done-soft);border-color:var(--done);opacity:1}
+.qopt.is-x{background:var(--bad-soft);border-color:var(--bad);opacity:1}
+.qwhy{margin-top:10px;font-weight:600;font-size:14px}
+.qres{margin-top:10px;padding:10px 14px;border-radius:14px;font-weight:800}
+.qres.ok{background:var(--done-soft);color:#13875c}.qres.bad{background:var(--warn-soft);color:#a86400}
+.nlink{background:var(--accent-soft);color:var(--accent)}
 </style>
 </head>
 <body>
