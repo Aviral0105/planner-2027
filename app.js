@@ -642,7 +642,7 @@ function vNotes(){const t=todayISO();
     if(T){const nshort=stickyList(T).length;return `<a class="hubtile ntile" href="#note-${T.id}"><span class="hubicon">📖</span><span><b>${esc(s.sec)} · ${esc(T.title)}</b><span class="small muted">${T.sections.length} sections · ${nshort} sticky notes · ${T.quiz.length}-question quiz · ${dn}/${ms.length} done</span></span><span class="pill ok">Ready</span><span class="chev">›</span></a>`;}
     const ready=start?addDays(start,-7):null;
     return `<div class="hubtile ntile off"><span class="hubicon">🔒</span><span><b>${esc(s.sec)} · ${esc(s.name)}</b><span class="small muted">You start it ${fmt(start)} · notes arrive by ${fmt(ready)}</span></span><span class="pill">Soon</span></div>`;}).join("");
-  return `<div class="dayhead"><div><h1>📖 Notes</h1><div class="small muted">CS fundamentals, LLD and HLD, written by Claude. Each topic: full notes with diagrams and code, sticky short notes for revision, a quiz and hands-on tasks. New topics land a week before you reach them.</div></div></div>
+  return `<div class="dayhead"><div><h1>📖 Notes</h1><div class="small muted">CS fundamentals, LLD and HLD, written by Claude. Each topic: full notes with diagrams and code, sticky short notes for revision, a quiz and hands-on tasks. Follow the order below; your planner schedules each one.</div></div></div>
   <div class="hub nhub">${rows}</div>`;}
 function vNote(){if(!NOTES)return vNotes();const T=noteTopic(UI.noteId);if(!T)return `<div class="card"><h3>Those notes aren't ready yet.</h3><a href="#notes">See all notes</a></div>`;
   const tab=UI.noteTab||"full";const tabs=[["full","📘 Full notes"],["short","🗒️ Short notes"],["quiz","🎯 Quiz"],["hands","🛠️ Hands-on"],["read","🔗 Read more"]];
@@ -703,7 +703,7 @@ function noteSubmit(f){
 
 /* ================= render + events ================= */
 const VIEWS={study:vStudy,more:vMore,today:vToday,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,ai:vAI,dc:vDC,cml:vCML,proj:vProj,gym:vGym,career:vCareer,buy:vBuy,map:vMap,trophies:vTrophies,settings:vSettings,later:vLater,notes:vNotes,note:vNote};
-function route(){const h=(location.hash||"#today").slice(1);if(h.startsWith("note-")){UI.noteId=h.slice(5);return "note";}return VIEWS[h]?h:"today";}
+function route(){const h=(location.hash||"#today").slice(1);if(h.startsWith("note-")){const id=h.slice(5);if(UI.noteId!==id){UI.noteId=id;UI.noteTab="full";UI.nfilter="all";UI.nedit=null;}return "note";}return VIEWS[h]?h:"today";}
 function render(){if(!DATA)return;const v=route();
   const grp=STUDY.includes(v)?"study":MORE.includes(v)?"more":(v==="week"||v==="month")?"week":v;
   document.querySelectorAll("#tabs a").forEach(a=>{if(a.getAttribute("href")==="#"+grp)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
