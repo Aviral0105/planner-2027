@@ -451,6 +451,18 @@ body::before,body::after{opacity:.35}
 .qres.ok{background:var(--done-soft);color:#13875c}.qres.bad{background:var(--warn-soft);color:#a86400}
 .nlink{background:var(--accent-soft);color:var(--accent)}
 .plinks a.lclink{background:#fff4e5;color:#b25c00;border-color:#ffd8a8;font-weight:800}
+
+/* ---------- reading ---------- */
+.readcard{padding:14px 16px}
+.readcard .readtitle{color:var(--ink);text-decoration:none;display:flex;gap:6px;align-items:center}
+.readcard .bar,.readbig .bar{margin:10px 0 8px}
+.readbig .bar.big{height:12px}
+.readbtns{gap:6px;flex-wrap:wrap;margin:6px 0}
+.readchart{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:110px;margin:14px 0 6px}
+.readchart .rc{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
+.readchart .rcbar{width:100%;min-height:3px;background:var(--accent-soft);border-radius:6px 6px 3px 3px}
+.readchart .rcbar.ok{background:var(--done)}
+.readchart span{font-size:10.5px;color:var(--muted);font-weight:700}
 </style>
 </head>
 <body>

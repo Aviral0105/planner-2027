@@ -5,9 +5,9 @@ const TRACK={fs:"Full-stack",ml:"CS & design",cs:"CS + design",proj:"Project",ca
 const DIFF={B:"Basic",P:"Pattern",E:"Easy",M:"Medium",H:"Hard"};
 const KIND={stretch:"Stretch",learn:"Learn",quiz:"Quiz",practice:"Practice",design:"Mock design",course:"Course",gap:"Gap",build:"Build",extra:"My extra"};
 const STAGES=["Target","Applied","OA","Interview","Offer","Rejected"];
-const DOCS={dsa:"progress/dsa",ml:"progress/v5cs",fs:"progress/v5fs",ai:"progress/v5ai",dc:"progress/v5dc",cml:"progress/v5cml",gym:"progress/gym",extra:"progress/extra",tasks:"progress/tasks",habits:"progress/habits",apps:"progress/apps",set:"progress/settings",custom:"progress/custom",notes:"progress/notes"};
+const DOCS={dsa:"progress/dsa",ml:"progress/v5cs",fs:"progress/v5fs",ai:"progress/v5ai",dc:"progress/v5dc",cml:"progress/v5cml",gym:"progress/gym",extra:"progress/extra",tasks:"progress/tasks",habits:"progress/habits",apps:"progress/apps",set:"progress/settings",custom:"progress/custom",notes:"progress/notes",read:"progress/read"};
 const LIMIT="2028-06-30";
-const XP={P:3,B:5,E:10,M:20,H:35,rev:4,mlHour:10,fs:80,cs:80,proj:150,career:50,cert:200,q:5,g:5,x:10,r:5,custom:10,perfect:50,out:2,applied:10,interview:50,offer:300};
+const XP={read:10,book:100,P:3,B:5,E:10,M:20,H:35,rev:4,mlHour:10,fs:80,cs:80,proj:150,career:50,cert:200,q:5,g:5,x:10,r:5,custom:10,perfect:50,out:2,applied:10,interview:50,offer:300};
 const LV_K=14; /* level L needs LV_K*L*L total XP */
 const RANKS=[[0,"Fresher"],[5,"Bug Hunter"],[10,"Array Ace"],[15,"Recursion Ronin"],[20,"Tree Climber"],[25,"Graph Explorer"],[30,"DP Sorcerer"],[35,"System Architect"],[40,"Offer Magnet"]];
 const WORLD_ICON=["🌱","🧮","🗺️","🔎","🔤","🔗","🌀","⚡","🧱","🪟","⛰️","💰","🌳","🌲","🕸️","🧙","🔠","👑"];
@@ -15,7 +15,7 @@ const WORLD_ICON=["🌱","🧮","🗺️","🔎","🔤","🔗","🌀","⚡","�
 /* ================= state ================= */
 let DATA=null,STEPS=[],MODS=[],SK=[],A2ZEND=null;
 const SH=k=>DATA.sheets.find(x=>x.k===k);
-const S={dsa:{},ml:{},fs:{},ai:{},dc:{},cml:{},gym:{logs:{},body:[]},extra:{},tasks:{},habits:{},apps:[],set:{off:{},satExtra:false,internStart:null,mode:"balanced"},custom:{},notes:{}};
+const S={dsa:{},ml:{},fs:{},ai:{},dc:{},cml:{},gym:{logs:{},body:[]},extra:{},tasks:{},habits:{},apps:[],set:{off:{},satExtra:false,internStart:null,mode:"balanced"},custom:{},notes:{},read:null};
 const UI={fold:{},sel:null,month:null,filter:"all",q:"",open:{},sopen:{ml:{},fs:{},ai:{},dc:{},cml:{}},appForm:false,delArm:null,topic:"p2",backup:false,editC:null,rtOpen:null,exForm:false,noteId:null,noteTab:"full",nopen:{},nfilter:"all",nedit:null,ncolor:"y",quiz:{},njump:null};
 let db=null;const dirty={},inflight={},timers={},loaded={};let lastPlanStr=null,planTimer=null,planReady=false;let CACHE=null,GCACHE=null;
 
@@ -262,6 +262,7 @@ function game(){
   for(const id of Object.keys(S.tasks)){const m=MODS.find(x=>x.id===id);xp+=m?XP[m.track]||80:(id.startsWith("cert")?XP.cert:XP.career);}
   for(const[d,h]of Object.entries(S.habits)){if(!h)continue;for(const k of["q","g","x","r"])if(h[k])xp+=XP[k];xp+=(h.o||0)*XP.out;if(h.x)gym++;if(isPerfect(d)){xp+=XP.perfect;perfect++;}}
   for(const c of Object.values(S.custom))if(c&&c.done)xp+=XP.custom;
+  {const R=rd();for(const d of Object.keys(R.log))if(readOn(d)>=R.goal)xp+=XP.read;xp+=Object.values(R.books).filter(x=>x.done).length*XP.book;}
   xp+=Object.keys(S.set.projms||{}).length*XP.proj;
   for(const a of S.apps){if(a.stage!=="Target")xp+=XP.applied;if(a.stage==="Interview"||a.stage==="Offer")xp+=XP.interview;if(a.stage==="Offer")xp+=XP.offer;}
   const level=levelOf(xp),cur=LV_K*level*level,next=LV_K*(level+1)*(level+1);
@@ -310,6 +311,7 @@ function quests(d){
   if(ty==="sat"||due)q.push({k:"rev",name:due?`Re-solve ${due} due problem${due>1?"s":""}`:"Revision session",have:h.r?1:0,need:1,xp:XP.r,hab:"r"});
   q.push({k:"q",name:"LeetCode daily question",have:h.q?1:0,need:1,xp:XP.q,hab:"q"});
   q.push({k:"g",name:"Push to GitHub",have:h.g?1:0,need:1,xp:XP.g,hab:"g"});
+  {const R=rd();if(curBook())q.push({k:"read",name:`📖 Read ${R.goal} pages`,have:Math.min(readOn(d),R.goal),need:R.goal,xp:XP.read});}
   q.push({k:"x",name:dow(d)===0?"Easy walk":"Workout: "+(gymOn(d).title||"gym"),have:h.x?1:0,need:1,xp:XP.x,hab:"x"});
   const mine=customOn(d);if(mine.length)q.push({k:"mine",name:"Your own tasks",have:mine.filter(c=>c.done).length,need:mine.length,xp:mine.length*XP.custom});
   return q;}
@@ -405,13 +407,14 @@ function vToday(){
   ${t<DATA.start?`<div class="note">Plan v5 starts <b>Tuesday 1 December</b>.</div>`:""}
   ${projTodayNote(d)}
   ${buyDue(d).length&&d>=todayISO()?`<div class="note small">💳 To buy soon: ${buyDue(d).map(b=>esc(b.name.split(" (")[0])).join(" · ")} · <a href="#buy">Purchases →</a></div>`:""}
-  ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?"Exams: plan paused":"Day off"}</h2><p class="muted small">${type==="sun"?"Recharge, see your people, come back hungry on Monday.":type==="exam"?"Nothing is scheduled 5–15 Dec. Keep the workout going.":"Everything planned for today moved to your next study days."}</p></div></div>${gymMini}${mine.length?extras[0]:""}`:`
+  ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?"Exams: plan paused":"Day off"}</h2><p class="muted small">${type==="sun"?"Recharge, see your people, come back hungry on Monday.":type==="exam"?"Nothing is scheduled 5–15 Dec. Keep the workout going (and your 20 pages).":"Everything planned for today moved to your next study days."}</p></div></div>${gymMini}${readMini(d)}${mine.length?extras[0]:""}`:`
   <div class="todaygrid"><div class="stack">
     <div class="card questcard"><div class="row" style="justify-content:space-between"><h2>Today's quests</h2><span class="pill ${qDone===qs.length?"ok":"acc"}">${qDone}/${qs.length}${qDone===qs.length?" · Perfect":""}</span></div>
       <div class="quests">${qs.map(questRow).join("")}</div></div>
     ${work.length?`<div class="card"><h2>Today's work</h2><div class="folds">${work.join("")}</div></div>`:""}
   </div><div class="stack">
     ${gymMini}
+    ${readMini(d)}
     <div class="card"><h2>More for today</h2><div class="folds">${extras.join("")}</div></div>
   </div></div>`}`;
 }
@@ -550,7 +553,7 @@ function vProj(){const t=todayISO();
     <div class="plist" style="margin-top:10px">${ms.map((m,i)=>{const id=P.id+"_"+i;const dn=!!done[id];return `<div class="prob ${dn?"done":""}"><button class="chk" data-a="projMs" data-id="${id}" aria-pressed="${dn}" aria-label="Milestone done: ${esc(m.t)}">✓</button><div><div class="ptitle">${esc(m.t)}</div><div class="pmeta">from ~${fmt(m.d)}</div></div><div></div></div>`;}).join("")}</div>
     ${S.set["topic_"+P.id]?`<div class="note small" style="margin-top:8px"><b>Topic:</b> ${esc(S.set["topic_"+P.id])}</div>`:`<form class="row ptopic" data-p="${P.id}" style="margin-top:10px"><input name="t" placeholder="Topic (fill in after the discussion)" aria-label="Project ${P.n} topic" style="flex:1;min-width:180px"><button class="btn sm" type="submit">Save topic</button></form>`}</div>`;}).join("")}`;}
 
-const STUDY=["a2z","ml","fs","ai","dc","cml","notes","note"];const MORE=["buy","map","trophies","settings","later"];
+const STUDY=["a2z","ml","fs","ai","dc","cml","notes","note"];const MORE=["buy","map","trophies","settings","later","read"];
 function vStudy(){const C=compute();const G=game();
   const tile=(href,icon,name,dn,tot,fin)=>`<a class="hubtile" href="#${href}">${ring(tot?dn/tot:0,54,6,Math.round(tot?dn/tot*100:0)+"%","",dn>=tot&&tot?"done":"ml")}<span><b>${icon} ${esc(name)}</b><span class="small muted">${dn}/${tot} · finish ${fmt(fin)}</span></span><span class="chev">›</span></a>`;
   const core=DATA.problems.filter(inPlan);
@@ -558,7 +561,7 @@ function vStudy(){const C=compute();const G=game();
   <div class="hub"><a class="hubtile" href="#notes"><span class="hubicon">📖</span><span><b>Notes by Claude</b><span class="small muted">Full notes, diagrams, sticky revision notes, quizzes</span></span><span class="chev">›</span></a>${tile("a2z","🧩","Striver A2Z",core.filter(p=>isDone(p.id)).length,core.length,maxDate(C.live))}
   ${DATA.sheets.map(sh=>tile(sh.k,sh.icon,sh.tab,C.X[sh.k].items.filter(m=>itemDone(sh.k,m.id)).length,C.X[sh.k].items.length,maxDate(C.X[sh.k].live))).join("")}</div>`;}
 function vMore(){const tile=(h,i,n,s)=>`<a class="hubtile" href="#${h}"><span class="hubicon">${i}</span><span><b>${n}</b><span class="small muted">${s}</span></span><span class="chev">›</span></a>`;
-  return `<div class="dayhead"><div><h1>⋯ More</h1></div></div><div class="hub">${tile("buy","💳","Purchases","What to buy and when")}${tile("map","🗺️","World map","Every world and zone")}${tile("trophies","🏆","Trophies","Ranks, badges, checkpoints")}${tile("settings","⚙️","Settings","Timings, backup, day types")}</div>`;}
+  return `<div class="dayhead"><div><h1>⋯ More</h1></div></div><div class="hub">${tile("read","📖","Reading","Books + 20 pages a day")}${tile("buy","💳","Purchases","What to buy and when")}${tile("map","🗺️","World map","Every world and zone")}${tile("trophies","🏆","Trophies","Ranks, badges, checkpoints")}${tile("settings","⚙️","Settings","Timings, backup, day types")}</div>`;}
 function vPlanSeg(cur){return `<div class="seg" role="group" aria-label="Plan view"><button data-a="goRoute" data-r="week" aria-pressed="${cur==="week"}">Week</button><button data-a="goRoute" data-r="month" aria-pressed="${cur==="month"}">Month</button></div>`;}
 function vLater(){
   return `<div class="dayhead"><div><h1>Phase 2–3: not sorted yet</h1><div class="small muted">These sections stay empty until we decide them together. Nothing here is scheduled yet.</div></div></div>
@@ -701,8 +704,66 @@ function noteSubmit(f){
   if(f.classList.contains("nedit")){const id=f.dataset.id;const v=document.getElementById("ne_text").value.trim();if(v)S.notes=Object.assign({},S.notes,{[id]:Object.assign({},S.notes[id]||{},{text:v})});UI.nedit=null;nSave();render();return true;}
   return false;}
 
+/* ================= book reading ================= */
+const READ_DEF={books:{b48:{t:"The 48 Laws of Power",a:"Robert Greene",pages:452,start:"2026-12-05",order:1}},cur:"b48",goal:20,log:{}};
+const rd=()=>{const r=S.read||READ_DEF;return {books:r.books||{},cur:r.cur===undefined?null:r.cur,goal:+r.goal||20,log:r.log||{}};};
+const readOn=d=>Object.values(rd().log[d]||{}).reduce((a,b)=>a+(+b||0),0);
+const bookRead=id=>Object.values(rd().log).reduce((a,o)=>a+(+(o&&o[id])||0),0);
+const curBook=()=>{const R=rd();return R.cur&&R.books[R.cur]?Object.assign({id:R.cur},R.books[R.cur]):null;};
+function readStreak(){const R=rd();let d=todayISO();if(readOn(d)<R.goal)d=addDays(d,-1);let n=0;while(readOn(d)>=R.goal){n++;d=addDays(d,-1);}return n;}
+function bookEta(b){const R=rd();const left=Math.max(0,(+b.pages||0)-bookRead(b.id));const t=todayISO();const todayLeft=Math.max(0,R.goal-readOn(t));const days=left<=todayLeft?0:Math.ceil((left-todayLeft)/R.goal);return {left,days,date:addDays(t,days)};}
+function readSave(mut){const R=clone(rd());mut(R);S.read=R;save("read");}
+function readMini(d){const R=rd();const b=curBook();const today=readOn(d);const pct=Math.min(1,today/R.goal);
+  if(!b)return `<a class="gymmini" href="#read"><span class="emo">📖</span><span><b>Reading</b><span class="small muted"> · pick your next book</span></span><span class="chev">›</span></a>`;
+  const done=bookRead(b.id);const e=bookEta(b);
+  return `<div class="card readcard"><div class="row" style="justify-content:space-between;align-items:center"><a href="#read" class="readtitle"><span class="emo">📖</span> <b>${esc(b.t)}</b></a><span class="pill ${today>=R.goal?"ok":"acc"}">${today}/${R.goal} pages</span></div>
+  <div class="bar"><span style="width:${(pct*100).toFixed(0)}%"></span></div>
+  <div class="row readbtns"><button class="btn sm" data-a="readAdd" data-n="-5" data-d="${d}" aria-label="5 pages fewer">−5</button><button class="btn sm" data-a="readAdd" data-n="5" data-d="${d}">+5</button><button class="btn sm" data-a="readAdd" data-n="10" data-d="${d}">+10</button><button class="btn sm primary" data-a="readAdd" data-n="20" data-d="${d}">+20</button></div>
+  <div class="small muted">${done}/${b.pages} pages · ${e.left?`~${e.days} more day${e.days===1?"":"s"} at ${R.goal}/day → ${fmt(e.date)}`:"finished? Mark it done on the Reading page"}</div></div>`;}
+function vRead(){const R=rd();const b=curBook();const t=todayISO();
+  const days=[...Array(14)].map((_,i)=>addDays(t,i-13));const mx=Math.max(R.goal,...days.map(readOn));
+  const total=Object.keys(R.log).reduce((a,d)=>a+readOn(d),0);const hit=Object.keys(R.log).filter(d=>readOn(d)>=R.goal).length;
+  const last7=days.slice(7).reduce((a,d)=>a+readOn(d),0)/7;
+  const queue=Object.entries(R.books).filter(([id,x])=>!x.done&&id!==R.cur).sort((a,b)=>(a[1].order||0)-(b[1].order||0));
+  const fin=Object.entries(R.books).filter(([id,x])=>x.done).sort((a,b)=>a[1].done<b[1].done?1:-1);
+  let cur="";
+  if(b){const done=bookRead(b.id);const e=bookEta(b);const pct=b.pages?Math.min(1,done/b.pages):0;
+    cur=`<div class="card readbig"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px"><div><div class="small muted">Reading now</div><h2 style="margin:2px 0">${esc(b.t)}</h2><div class="muted">${esc(b.a||"")}</div></div><span class="pill acc">${Math.round(pct*100)}%</span></div>
+    <div class="bar big"><span style="width:${(pct*100).toFixed(1)}%"></span></div>
+    <div class="kpis"><div class="kpi"><div class="l">Pages read</div><div class="v">${done}<span class="small muted">/${b.pages}</span></div></div>
+    <div class="kpi"><div class="l">Finish at ${R.goal}/day</div><div class="v" style="font-size:20px">${e.left?fmt(e.date):"Done 🎉"}</div><div class="s muted">${e.left?`${e.left} pages left · ~${e.days} day${e.days===1?"":"s"}`:""}</div></div>
+    <div class="kpi"><div class="l">Streak</div><div class="v">${readStreak()}🔥</div><div class="s muted">days with ${R.goal}+ pages</div></div></div>
+    <form id="readEdit" class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><input id="re_t" value="${esc(b.t)}" aria-label="Title" style="flex:2;min-width:160px"><input id="re_a" value="${esc(b.a||"")}" aria-label="Author" placeholder="Author" style="flex:1;min-width:120px"><input id="re_p" type="number" min="1" value="${b.pages}" aria-label="Total pages" style="width:90px"><button class="btn sm" type="submit">Save</button><button class="btn sm primary" type="button" data-a="readDone">Finished ✓</button></form>
+    <p class="small muted" style="margin-bottom:0">Set the page count to match your edition.</p></div>`;}
+  else cur=`<div class="card"><h2>No book in progress</h2><p class="muted">Start one from "Up next", or add a new book below.</p></div>`;
+  return `<div class="dayhead"><div><h1>📖 Reading</h1><div class="small muted">Goal: at least <b>${R.goal} pages every day</b>, including Sundays and exam days. Log pages from Today or here.</div></div></div>
+  ${cur}
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Today</h2><span class="pill ${readOn(t)>=R.goal?"ok":"acc"}">${readOn(t)}/${R.goal}</span></div>
+    ${b?`<div class="row readbtns" style="margin-top:8px"><button class="btn sm" data-a="readAdd" data-n="-5" data-d="${t}">−5</button><button class="btn sm" data-a="readAdd" data-n="5" data-d="${t}">+5</button><button class="btn sm" data-a="readAdd" data-n="10" data-d="${t}">+10</button><button class="btn sm primary" data-a="readAdd" data-n="20" data-d="${t}">+20</button>
+    <form id="readSet" class="row" style="gap:6px"><input id="rs_n" type="number" min="0" placeholder="exact" aria-label="Pages read today" style="width:80px"><button class="btn sm" type="submit">Set</button></form></div>`:""}
+    <div class="readchart">${days.map(d=>{const v=readOn(d);return `<div class="rc"><div class="rcbar ${v>=R.goal?"ok":""}" style="height:${mx?Math.round(v/mx*100):0}%" title="${fmt(d)}: ${v} pages"></div><span>${+d.slice(8)}</span></div>`;}).join("")}</div>
+    <div class="small muted">Last 14 days · avg ${last7.toFixed(1)} pages/day this week · ${total} pages all time · goal hit on ${hit} day${hit===1?"":"s"}</div></div>
+  <div class="card"><h2>Up next</h2>${queue.length?`<div class="plist">${queue.map(([id,x])=>`<div class="prob"><div><div class="ptitle">${esc(x.t)}</div><div class="pmeta">${esc(x.a||"")}${x.pages?` · ${x.pages} pages`:""}</div></div><div class="row" style="gap:6px"><button class="mini" data-a="readStart" data-id="${id}">Start</button><button class="mini danger" data-a="readDel" data-id="${id}">Remove</button></div></div>`).join("")}</div>`:`<p class="small muted">Empty for now; we'll pick the next books together.</p>`}
+    <form id="readQ" class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input id="rq_t" placeholder="Book title" required style="flex:2;min-width:160px"><input id="rq_a" placeholder="Author" style="flex:1;min-width:120px"><input id="rq_p" type="number" min="1" placeholder="Pages" style="width:90px"><button class="btn sm primary" type="submit">Add</button></form></div>
+  ${fin.length?`<div class="card"><h2>Finished · ${fin.length}</h2><div class="plist">${fin.map(([id,x])=>`<div class="prob done"><div><div class="ptitle">${esc(x.t)}</div><div class="pmeta">${esc(x.a||"")} · finished ${fmt(x.done)}</div></div></div>`).join("")}</div></div>`:""}`;}
+function readClick(a,b){
+  if(a==="readAdd"){const d=b.dataset.d||todayISO();const R0=rd();if(!R0.cur){toast("Start a book first.");return true;}
+    const before=readOn(d);readSave(R=>{const o=Object.assign({},R.log[d]||{});o[R.cur]=Math.max(0,(+o[R.cur]||0)+(+b.dataset.n));R.log[d]=o;});
+    const after=readOn(d);if(before<R0.goal&&after>=R0.goal){toast(`📖 ${R0.goal} pages done today! +${XP.read} XP`);floatXP(XP.read,b);}
+    const cb=curBook();if(cb&&bookRead(cb.id)>=cb.pages&&cb.pages)toast("You've reached the last page. Tap Finished ✓ on the Reading page.");
+    render();return true;}
+  if(a==="readDone"){const b0=curBook();if(!b0)return true;readSave(R=>{R.books[b0.id]=Object.assign({},R.books[b0.id],{done:todayISO()});const nx=Object.entries(R.books).filter(([id,x])=>!x.done).sort((p,q)=>(p[1].order||0)-(q[1].order||0))[0];R.cur=nx?nx[0]:null;if(nx&&!R.books[nx[0]].start)R.books[nx[0]].start=todayISO();});toast(`🎉 Finished ${esc(b0.t)}! +${XP.book} XP`);floatXP(XP.book,b);render();return true;}
+  if(a==="readStart"){const id=b.dataset.id;readSave(R=>{R.cur=id;R.books[id]=Object.assign({},R.books[id],{start:R.books[id].start||todayISO()});});render();return true;}
+  if(a==="readDel"){const id=b.dataset.id;readSave(R=>{delete R.books[id];if(R.cur===id)R.cur=null;});render();return true;}
+  return false;}
+function readSubmit(f){
+  if(f.id==="readSet"){const v=parseInt(document.getElementById("rs_n").value,10);if(isNaN(v))return true;const t=todayISO();readSave(R=>{if(!R.cur)return;const o=Object.assign({},R.log[t]||{});o[R.cur]=Math.max(0,v);R.log[t]=o;});render();return true;}
+  if(f.id==="readEdit"){const b0=curBook();if(!b0)return true;readSave(R=>{R.books[b0.id]=Object.assign({},R.books[b0.id],{t:document.getElementById("re_t").value.trim()||b0.t,a:document.getElementById("re_a").value.trim(),pages:Math.max(1,parseInt(document.getElementById("re_p").value,10)||b0.pages)});});toast("Book updated.");render();return true;}
+  if(f.id==="readQ"){const t=document.getElementById("rq_t").value.trim();if(!t)return true;const id="b"+Date.now().toString(36);readSave(R=>{const ord=Math.max(0,...Object.values(R.books).map(x=>x.order||0))+1;R.books[id]={t,a:document.getElementById("rq_a").value.trim(),pages:parseInt(document.getElementById("rq_p").value,10)||300,order:ord};if(!R.cur)R.cur=id;});toast("Added to your reading list.");render();return true;}
+  return false;}
+
 /* ================= render + events ================= */
-const VIEWS={study:vStudy,more:vMore,today:vToday,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,ai:vAI,dc:vDC,cml:vCML,proj:vProj,gym:vGym,career:vCareer,buy:vBuy,map:vMap,trophies:vTrophies,settings:vSettings,later:vLater,notes:vNotes,note:vNote};
+const VIEWS={study:vStudy,more:vMore,today:vToday,week:vWeek,month:vMonth,a2z:vA2Z,ml:vML,fs:vFS,ai:vAI,dc:vDC,cml:vCML,proj:vProj,gym:vGym,career:vCareer,buy:vBuy,map:vMap,trophies:vTrophies,settings:vSettings,later:vLater,read:vRead,notes:vNotes,note:vNote};
 function route(){const h=(location.hash||"#today").slice(1);if(h.startsWith("note-")){const id=h.slice(5);if(UI.noteId!==id){UI.noteId=id;UI.noteTab="full";UI.nfilter="all";UI.nedit=null;}return "note";}return VIEWS[h]?h:"today";}
 function render(){if(!DATA)return;const v=route();
   const grp=STUDY.includes(v)?"study":MORE.includes(v)?"more":(v==="week"||v==="month")?"week":v;
@@ -717,6 +778,7 @@ const stamp=()=>nowDay();
 function markItem(map,key,id){const x=Object.assign({},S[map][id]||{});if(x.d){delete x.d;x.r=[0,0,0];}else{x.d=stamp();x.r=[0,0,0];delete x.k;}S[map][id]=x;save(key);}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.tagName==="SELECT")return;const a=b.dataset.a,id=b.dataset.id;
   if(noteClick(a,b))return;
+  if(readClick(a,b))return;
   if(a==="toggleP")act(()=>markItem("dsa","dsa",id),b);
   else if(a==="toggleS"){const k=b.dataset.k;act(()=>markItem(k,k,id),b);}
   else if(a==="skipS"){const k=b.dataset.k;const x=Object.assign({},S[k][id]||{});x.k=!x.k;S[k][id]=x;save(k);render();}
@@ -784,6 +846,7 @@ document.addEventListener("input",e=>{const t=e.target;
   else if(t.dataset&&t.dataset.rt){const k=t.dataset.rt;const r=ensureRt(k);if(t.dataset.f==="name")r.name=t.value;else r.blocks[+t.dataset.i][+t.dataset.j]=t.value;clearTimeout(rtTimer);rtTimer=setTimeout(()=>save("set"),700);}});
 document.addEventListener("submit",e=>{const f=e.target;e.preventDefault();
   if(noteSubmit(f))return;
+  if(readSubmit(f))return;
   if(f.classList.contains("gex")){const id=f.dataset.ex,d=f.dataset.date,ex=gEx(id);const sets=[];
     for(let i=0;i<ex.s;i++){const rv=f.elements["r"+i].value;if(rv==="")continue;const w=ex.t==="load"?(parseFloat(f.elements["w"+i].value)||0):0;sets.push({w,r:parseInt(rv,10)||0});}
     if(!sets.length){toast("Enter reps for at least one set.");return;}
