@@ -615,10 +615,10 @@ function vLater(){
 const JCAT=[["want","⭐ Wants (₹25L+)"],["need","✅ Needs (₹12L+)"],["intern","🎓 Internships (₹50k+/month)"],["check","❓ Pay not published — check first"]];
 const jobsArr=()=>Object.entries(S.jobs||{}).map(([id,j])=>Object.assign({},j,{id}));
 const refsArr=()=>Object.entries(S.refs||{}).map(([id,r])=>Object.assign({},r,{id}));
-const refDue=r=>!!(r.sent&&!r.replied&&r.sentOn&&addDays(r.sentOn,5)<=todayISO());
+const refDue=r=>!!(r.sent&&!r.replied&&!r.accepted&&r.sentOn&&addDays(r.sentOn,5)<=todayISO());
 const dlSoon=j=>{const t=todayISO();return !!(j.dl&&!j.applied&&j.dl>=t&&j.dl<=addDays(t,3));};
 function jobStats(){const J=jobsArr(),R=refsArr(),open=J.filter(j=>!j.applied);const c=k=>open.filter(j=>j.cat===k).length;
-  return {want:c("want"),need:c("need"),intern:c("intern"),dl:J.filter(dlSoon).length,applied:J.filter(j=>j.applied).length,sent:R.filter(r=>r.sent).length,replied:R.filter(r=>r.replied).length,due:R.filter(refDue).length};}
+  return {want:c("want"),need:c("need"),intern:c("intern"),dl:J.filter(dlSoon).length,applied:J.filter(j=>j.applied).length,sent:R.filter(r=>r.sent).length,replied:R.filter(r=>r.replied).length,accepted:R.filter(r=>r.accepted&&!r.replied).length,due:R.filter(refDue).length};}
 function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
   return `<div class="jcard ${j.applied?"done":""}">
   <div class="jtop"><div><b>${esc(j.co)}</b> <span class="muted">· ${esc(j.role)}</span></div>${j.applied?`<span class="pill ok">✔ Applied ${j.appliedOn?fmt(j.appliedOn):""}</span>`:""}</div>
@@ -629,9 +629,9 @@ function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
   ${nref?`<button class="btn" data-a="jRefs" data-co="${esc(j.co)}">🤝 ${nref} referral${nref>1?"s":""}</button>`:""}
   ${j.alumni?`<a class="btn" href="${esc(j.alumni)}" target="_blank" rel="noopener">🎓 Thapar alumni ↗</a>`:""}</div></div>`;}
 function refCard(r){const due=refDue(r);
-  return `<div class="jcard ${r.replied?"done":""} ${due?"hot":""}">
+  return `<div class="jcard ${r.replied?"done":""} ${due?"hot":""} ${r.accepted&&!r.replied?"acc":""}">
   <div class="jtop"><div><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.their||"")}</span>${r.alum==="Yes"?` <span class="pill acc">Thapar alum</span>`:""}</div>
-  ${r.replied?`<span class="pill ok">💬 Replied</span>`:due?`<span class="pill bad">⏰ Follow up</span>`:r.sent?`<span class="pill warn">Sent ${fmt(r.sentOn)}</span>`:""}</div>
+  ${r.replied?`<span class="pill ok">💬 Replied</span>`:r.accepted?`<span class="pill acc">🤝 Accepted ${r.acceptedOn?fmt(r.acceptedOn):""} · send message 5</span>`:due?`<span class="pill bad">⏰ Follow up</span>`:r.sent?`<span class="pill warn">Sent ${fmt(r.sentOn)}</span>`:""}</div>
   ${r.notes?`<div class="small muted">⚠ ${esc(r.notes)}</div>`:""}
   <div class="jbtns"><a class="btn primary" href="${esc(r.link)}" target="_blank" rel="noopener">1 · Open profile ↗</a>
   <button class="btn" data-a="rCopy" data-id="${r.id}" data-f="note">2 · Copy note</button>
@@ -651,6 +651,7 @@ function vRefs(){const R=refsArr();if(!R.length)return `<div class="card muted">
   const groups=(pick?[pick]:cos).map(co=>{const L=R.filter(r=>r.co===co);const j=jobsArr().find(x=>x.co===co);
     return `<div class="card"><h2>${esc(co)} <span class="small muted">· ${esc(L[0].role||"")}</span></h2>${j&&j.alumni?`<div class="small" style="margin-bottom:8px"><a href="${esc(j.alumni)}" target="_blank" rel="noopener">🎓 See all Thapar alumni at ${esc(co)} ↗</a></div>`:""}<div class="jlist">${L.map(refCard).join("")}</div></div>`;}).join("");
   return `<div class="hint">👉 Do the buttons in order: <b>1</b> open profile → <b>2</b> copy note and send a LinkedIn request → <b>3</b> tick sent → when they reply <b>4</b> tick replied → <b>5</b> copy the referral message and send it.</div>
+  ${R.filter(r=>r.accepted&&!r.replied).length?`<div class="card"><h2>🤝 Accepted: send the referral message now (${R.filter(r=>r.accepted&&!r.replied).length})</h2><div class="small muted">They accepted your request. Tap <b>5 · Copy referral message</b> and send it in your LinkedIn chat.</div><div class="jlist" style="margin-top:8px">${R.filter(r=>r.accepted&&!r.replied).map(refCard).join("")}</div></div>`:""}
   ${due.length?`<div class="card hotcard"><h2>⏰ Follow up today (${due.length})</h2><div class="small muted">Sent 5+ days ago, no reply yet. Send a short polite nudge.</div><div class="jlist" style="margin-top:8px">${due.map(refCard).join("")}</div></div>`:""}
   <div style="margin:4px 0 12px">${filt}</div>${groups}`;}
 function vApps(){return `<div class="card"><div class="row" style="justify-content:space-between"><h2>Applications</h2><button class="btn primary" data-a="appForm">${UI.appForm?"Close":"+ Add one"}</button></div>
@@ -661,7 +662,7 @@ function vApps(){return `<div class="card"><div class="row" style="justify-conte
   ${S.apps.length?S.apps.map(a=>`<tr><td>${a.link?`<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.co)}</a>`:esc(a.co)}</td><td>${esc(a.role)}</td><td><select data-a="stage" data-id="${a.id}" aria-label="Stage for ${esc(a.co)}">${STAGES.map(s=>`<option ${a.stage===s?"selected":""}>${s}</option>`).join("")}</select></td><td>${esc(a.ref)}</td><td class="mono small">${a.upd?fmt(a.upd):""}</td><td class="small">${esc(a.notes)}</td><td><button class="mini danger" data-a="delApp" data-id="${a.id}">${UI.delArm===a.id?"Confirm":"Delete"}</button></td></tr>`).join(""):`<tr><td colspan="7" class="muted">Nothing yet. Tap ✔ I applied on a job and it shows up here.</td></tr>`}
   </tbody></table></div><div class="small muted" style="margin-top:8px">Change the stage from the dropdown when you get an OA, interview or offer.</div></div>`;}
 function vCareer(){const C=compute();const d=clampSel(todayISO());const st=jobStats();const M=S.jobmeta||{};const tab=UI.ctab||"jobs";
-  const tiles=[["⭐ Wants to apply",st.want],["✅ Needs to apply",st.need],["🎓 Internships",st.intern],["⏳ Deadlines in 3 days",st.dl,st.dl>0],["✔ Applied",st.applied],["🤝 Requests sent",st.sent],["💬 Replies",st.replied],["⏰ Follow-ups due",st.due,st.due>0]];
+  const tiles=[["⭐ Wants to apply",st.want],["✅ Needs to apply",st.need],["🎓 Internships",st.intern],["⏳ Deadlines in 3 days",st.dl,st.dl>0],["✔ Applied",st.applied],["🤝 Requests sent",st.sent],["🤝 Accepted, message due",st.accepted,st.accepted>0],["💬 Replies",st.replied],["⏰ Follow-ups due",st.due,st.due>0]];
   const tabs=[["jobs","💼 Jobs"],["refs","🤝 Referrals"],["apps","📨 Applications"],["more","📜 Certs & quests"]];
   const body=tab==="refs"?vRefs():tab==="apps"?vApps():tab==="more"?`<div class="card"><h2>📜 Certifications</h2><div class="tasks" style="margin-top:8px">${C.career.filter(c=>c.track==="cert").map(c=>modCard(c,d)).join("")}</div></div>
   <div class="card"><h2>Career quests</h2><div class="tasks" style="margin-top:8px">${C.career.filter(c=>c.track!=="cert").map(c=>modCard(c,d)).join("")}</div></div>`:vJobs();
