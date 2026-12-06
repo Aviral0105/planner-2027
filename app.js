@@ -235,8 +235,9 @@ function careerOn(d){return compute().career.filter(c=>c.start<=d&&d<=c.end&&!S.
 function customOn(d){return Object.entries(S.custom).filter(([,c])=>c&&c.date===d).map(([id,c])=>Object.assign({id},c)).sort((a,b)=>(a.time||"99")<(b.time||"99")?-1:1);}
 function tonight(d){if(dayType(d)!=="intern")return null;return "20:15–22:45: today's sheet items (videos + hands-on)";}
 /* ---- gym (workout only, from the gym planner) ---- */
-function gymOn(d){const G=DATA.gym;if(d<DATA.start||d>G.end)return{title:"",none:true};const w=dow(d);const p=G.days[String(w)];
-  const wk=Math.floor(diffDays(DATA.start,d)/7)+1;let run;
+const gymShift=d=>{const p=S.set&&S.set.pause;return p&&p.resume&&p.from&&d>=p.resume?diffDays(p.from,p.resume):0;};
+function gymOn(d){const G=DATA.gym;if(pausedOn(d))return{title:"",none:true,paused:true};const de=addDays(d,-gymShift(d));if(d<DATA.start||de>G.end)return{title:"",none:true};const w=dow(d);const p=G.days[String(w)];
+  const wk=Math.floor(diffDays(DATA.start,de)/7)+1;let run;
   if(w===0)run="Easy 30 minute walk (optional 10–15 min easy jog).";
   else{const legs=w===3||w===6;let t;
     if(wk<=6){let[j,wl,r]=G.run[wk];if(legs&&r>1)r-=1;t=`Walk 5 min, then jog ${j} min / walk ${wl} min × ${r}, then walk 5 min.`;}
@@ -280,7 +281,7 @@ function exBlock(id,d){const ex=gEx(id);if(!ex)return"";const hist=gHist(id,d);c
   <div class="gsets">${rows}</div>
   <div class="row" style="justify-content:space-between"><span class="small muted">💡 ${esc(ex.cue)}</span><span class="row">${cur?`<button type="button" class="mini danger" data-a="gDel" data-ex="${id}" data-d="${d}">Clear</button>`:""}<button class="btn sm primary" type="submit">${cur?"Update":"Save sets"}</button></span></div></form>`;}
 function gymCard(d,compact){const g=gymOn(d);
-  if(g.none)return `<div class="card"><h3>🏋️ Workout</h3><p class="small muted">The gym schedule runs 1 Dec → ${fmt(DATA.gym.end)}. Ask Claude to extend it.</p></div>`;
+  if(g.none)return `<div class="card"><h3>🏋️ Workout</h3><p class="small muted">${g.paused?`Gym is paused. Your program picks up where you left off on ${fmt(S.set.pause.resume,{weekday:"short",day:"numeric",month:"short"})}.`:`The gym schedule runs 1 Dec → ${fmt(DATA.gym.end)}. Ask Claude to extend it.`}</p></div>`;
   const p=gPlan(d);const ids=gIds(p);const logged=ids.filter(id=>gEntry(id,d)).length;
   const lines=ids.map(id=>{const ex=gEx(id);const sg=gSuggest(ex,gHist(id,d));const done=gEntry(id,d);return `<div class="gxr ${done?"gdone":""}"><span>${done?"✅ ":""}${esc(ex.n)}</span><span class="mono">${ex.t==="load"?`${f2(sg.w)} kg × ${sg.target}`:ex.t==="time"?`${sg.target} s`:`${sg.target} reps`}${sg.up?" ⬆️":sg.down?" ⬇️":""}</span></div>`;}).join("");
   return `<div class="card gymc"><div class="row" style="justify-content:space-between"><h3><span class="emo">🏋️</span> ${esc(g.title)}</h3>${ids.length?`<span class="pill ${logged===ids.length?"ok":"acc"}">${logged}/${ids.length} logged</span>`:""}</div>
@@ -357,7 +358,7 @@ function quests(d){
   q.push({k:"q",name:"LeetCode daily question",have:h.q?1:0,need:1,xp:XP.q,hab:"q"});
   q.push({k:"g",name:"Push to GitHub",have:h.g?1:0,need:1,xp:XP.g,hab:"g"});
   {const R=rd();if(curBook())q.push({k:"read",name:`📖 Read ${R.goal} pages`,have:Math.min(readOn(d),R.goal),need:R.goal,xp:XP.read});}
-  q.push({k:"x",name:dow(d)===0?"Easy walk":"Workout: "+(gymOn(d).title||"gym"),have:h.x?1:0,need:1,xp:XP.x,hab:"x"});
+  if(!gymOn(d).none)q.push({k:"x",name:dow(d)===0?"Easy walk":"Workout: "+(gymOn(d).title||"gym"),have:h.x?1:0,need:1,xp:XP.x,hab:"x"});
   const mine=customOn(d);if(mine.length)q.push({k:"mine",name:"Your own tasks",have:mine.filter(c=>c.done).length,need:mine.length,xp:mine.length*XP.custom});
   return q;}
 
@@ -452,7 +453,7 @@ function vToday(){
   ${t<DATA.start?`<div class="note">Plan v5 starts <b>Tuesday 1 December</b>.</div>`:""}
   ${projTodayNote(d)}
   ${buyDue(d).length&&d>=todayISO()?`<div class="note small">💳 To buy soon: ${buyDue(d).map(b=>esc(b.name.split(" (")[0])).join(" · ")} · <a href="#buy">Purchases →</a></div>`:""}
-  ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?(pausedOn(d)?"Study plan paused":"Exams: plan paused"):"Day off"}</h2><p class="muted small">${type==="sun"?"Recharge, see your people, come back hungry on Monday.":type==="exam"?(pausedOn(d)?`Your study plan restarts on ${fmt(S.set.pause.resume,{weekday:"short",day:"numeric",month:"short"})}. Jobs and referrals still update every morning in <a href="#career">Career</a>.`:"Nothing is scheduled 5–15 Dec. Keep the workout going (and your 20 pages)."):"Everything planned for today moved to your next study days."}</p></div></div>${gymMini}${readMini(d)}${mine.length?extras[0]:""}`:`
+  ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?(pausedOn(d)?"Study plan paused":"Exams: plan paused"):"Day off"}</h2><p class="muted small">${type==="sun"?"Recharge, see your people, come back hungry on Monday.":type==="exam"?(pausedOn(d)?`Your study plan restarts on ${fmt(S.set.pause.resume,{weekday:"short",day:"numeric",month:"short"})}. Gym is paused too. Jobs and referrals still update every morning in <a href="#career">Career</a>.`:"Nothing is scheduled 5–15 Dec. Keep the workout going (and your 20 pages)."):"Everything planned for today moved to your next study days."}</p></div></div>${gymMini}${readMini(d)}${mine.length?extras[0]:""}`:`
   <div class="todaygrid"><div class="stack">
     <div class="card questcard"><div class="row" style="justify-content:space-between"><h2>Today's quests</h2><span class="pill ${qDone===qs.length?"ok":"acc"}">${qDone}/${qs.length}${qDone===qs.length?" · Perfect":""}</span></div>
       <div class="quests">${qs.map(questRow).join("")}</div></div>
@@ -556,7 +557,7 @@ function vGym(){const d=UI.sel;const G=DATA.gym;const g=gymOn(d);const p=gPlan(d
   const wkAvg=k=>{const L=body.filter(x=>x.date>=addDays(k,-6)&&x.date<=k);return L.length?L.reduce((a,x)=>a+x.kg,0)/L.length:null;};const a1=wkAvg(todayISO()),a0=wkAvg(addDays(todayISO(),-7));
   return `<div class="dayhead"><div class="daynav"><button class="btn" data-a="day" data-n="-1" aria-label="Previous day">‹</button><button class="btn" data-a="day" data-n="1" aria-label="Next day">›</button><button class="btn" data-a="goToday">Today</button></div>
   <div><h1>🏋️ ${esc(fmtLong(d))}: ${esc(g.title||"—")}</h1><div class="small muted">${esc(g.focus||"")} · log every set; the next target adjusts itself (double progression, same rules as your <a href="${esc(G.link)}" target="_blank" rel="noopener">gym planner</a>).</div></div></div>
-  <div class="gweek">${days.map(x=>{const gx=gymOn(x);const pl=gPlan(x);const n=gIds(pl).filter(id=>gEntry(id,x)).length;const tot=gIds(pl).length;return `<button class="gday ${x===d?"today":""} ${tot&&n===tot?"done":""}" data-a="gymDay" data-d="${x}"><span class="mono small">${fmt(x,{weekday:"short",day:"numeric"})}</span><b>${esc(gx.title||"—")}</b><span class="small muted">${tot?`${n}/${tot} logged`:"rest"}</span></button>`;}).join("")}</div>
+  <div class="gweek">${days.map(x=>{const gx=gymOn(x);const pl=gPlan(x);const n=gIds(pl).filter(id=>gEntry(id,x)).length;const tot=gIds(pl).length;return `<button class="gday ${x===d?"today":""} ${tot&&n===tot&&!gx.paused?"done":""}" data-a="gymDay" data-d="${x}"><span class="mono small">${fmt(x,{weekday:"short",day:"numeric"})}</span><b>${esc(gx.paused?"Paused":(gx.title||"—"))}</b><span class="small muted">${gx.paused?"gym paused":tot?`${n}/${tot} logged`:"rest"}</span></button>`;}).join("")}</div>
   ${ids.length?`<div class="card"><div class="row" style="justify-content:space-between"><h2>Log today's sets</h2><span class="pill acc">${ids.filter(id=>gEntry(id,d)).length}/${ids.length} logged</span></div>
     <p class="small muted" style="margin:2px 0 8px">${esc(G.how[0])} ${esc(G.how[1])}</p>
     <h3 class="gsec">Main lifts</h3>${p.lifts.map(id=>exBlock(id,d)).join("")}
@@ -723,7 +724,7 @@ function vSettings(){const C=compute();const offs=Object.keys(S.set.off||{}).sor
     ${ghTok()?`<div class="row" style="gap:8px;align-items:center"><span class="pill ${db&&db.kind==="github"?"ok":"bad"}">${db&&db.kind==="github"?"✔ Connected":"Key saved, not connected"}</span><button class="btn" data-a="pdRefresh">🔄 Refresh now</button><button class="mini danger" data-a="pdClear">Remove key from this device</button></div>`
     :`<form id="pdf" class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1;min-width:220px">GitHub key<input id="pd_tok" type="password" autocomplete="off" placeholder="github_pat_…" required></label><button class="btn primary" type="submit">Connect</button></form>
     <details style="margin-top:10px"><summary class="small"><b>How to get your key (2 minutes)</b></summary><ol class="clean small"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained tokens → Generate new token</a>.</li><li>Name: <b>planner</b>. Expiration: 1 year.</li><li>Repository access: <b>Only select repositories</b> → <b>planner-data</b>.</li><li>Permissions → Repository → <b>Contents: Read and write</b>.</li><li>Generate, copy it, paste it above, tap Connect.</li></ol></details>`}</div>`}
-  <div class="card"><h2>⏸ Pause the study plan</h2><p class="small muted" style="margin:0 0 8px">While paused, nothing is scheduled and every study date moves forward. Career (jobs and referrals) keeps working.</p>
+  <div class="card"><h2>⏸ Pause the study plan</h2><p class="small muted" style="margin:0 0 8px">While paused, no study or gym is scheduled; every study date moves forward and the gym program picks up where you left off. Career (jobs and referrals) keeps working.</p>
     ${S.set.pause&&S.set.pause.resume?`<p style="margin:0 0 8px"><b>Paused</b> from ${fmt(S.set.pause.from)} · restarts <b>${fmt(S.set.pause.resume,{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b></p>`:`<p style="margin:0 0 8px">Not paused.</p>`}
     <div class="row" style="gap:8px;align-items:flex-end"><label class="f">Restart the plan on<input type="date" id="pauseResume" value="${esc((S.set.pause&&S.set.pause.resume)||"")}" min="${todayISO()}" style="max-width:200px"></label>${S.set.pause&&S.set.pause.resume?`<button class="btn" data-a="pauseEnd">Restart tomorrow</button><button class="mini danger" data-a="pauseClear">Cancel pause</button>`:""}</div></div>
   <div class="card"><h2>Plan settings</h2><div class="stack" style="gap:12px">
