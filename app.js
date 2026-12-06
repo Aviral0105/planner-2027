@@ -5,7 +5,7 @@ const TRACK={fs:"Full-stack",ml:"CS & design",cs:"CS + design",proj:"Project",ca
 const DIFF={B:"Basic",P:"Pattern",E:"Easy",M:"Medium",H:"Hard"};
 const KIND={stretch:"Stretch",learn:"Learn",quiz:"Quiz",practice:"Practice",design:"Mock design",course:"Course",gap:"Gap",build:"Build",extra:"My extra"};
 const STAGES=["Target","Applied","OA","Interview","Offer","Rejected"];
-const DOCS={dsa:"progress/dsa",ml:"progress/v5cs",fs:"progress/v5fs",ai:"progress/v5ai",dc:"progress/v5dc",cml:"progress/v5cml",gym:"progress/gym",extra:"progress/extra",tasks:"progress/tasks",habits:"progress/habits",apps:"progress/apps",set:"progress/settings",custom:"progress/custom",notes:"progress/notes",read:"progress/read"};
+const DOCS={dsa:"progress/dsa",ml:"progress/v5cs",fs:"progress/v5fs",ai:"progress/v5ai",dc:"progress/v5dc",cml:"progress/v5cml",gym:"progress/gym",extra:"progress/extra",tasks:"progress/tasks",habits:"progress/habits",apps:"progress/apps",set:"progress/settings",custom:"progress/custom",notes:"progress/notes",read:"progress/read",jobs:"progress/jobs",refs:"progress/refs",jobmeta:"progress/jobmeta"};
 const LIMIT="2028-06-30";
 const XP={read:10,book:100,P:3,B:5,E:10,M:20,H:35,rev:4,mlHour:10,fs:80,cs:80,proj:150,career:50,cert:200,q:5,g:5,x:10,r:5,custom:10,perfect:50,out:2,applied:10,interview:50,offer:300};
 const LV_K=14; /* level L needs LV_K*L*L total XP */
@@ -15,8 +15,8 @@ const WORLD_ICON=["🌱","🧮","🗺️","🔎","🔤","🔗","🌀","⚡","�
 /* ================= state ================= */
 let DATA=null,STEPS=[],MODS=[],SK=[],A2ZEND=null;
 const SH=k=>DATA.sheets.find(x=>x.k===k);
-const S={dsa:{},ml:{},fs:{},ai:{},dc:{},cml:{},gym:{logs:{},body:[]},extra:{},tasks:{},habits:{},apps:[],set:{off:{},satExtra:false,internStart:null,mode:"balanced"},custom:{},notes:{},read:null};
-const UI={fold:{},sel:null,month:null,filter:"all",q:"",open:{},sopen:{ml:{},fs:{},ai:{},dc:{},cml:{}},appForm:false,delArm:null,topic:"p2",backup:false,editC:null,rtOpen:null,exForm:false,noteId:null,noteTab:"full",nopen:{},nfilter:"all",nedit:null,ncolor:"y",quiz:{},njump:null};
+const S={dsa:{},ml:{},fs:{},ai:{},dc:{},cml:{},gym:{logs:{},body:[]},extra:{},tasks:{},habits:{},apps:[],set:{off:{},satExtra:false,internStart:null,mode:"balanced"},custom:{},notes:{},read:null,jobs:{},refs:{},jobmeta:{}};
+const UI={fold:{},sel:null,month:null,filter:"all",q:"",open:{},sopen:{ml:{},fs:{},ai:{},dc:{},cml:{}},appForm:false,delArm:null,topic:"p2",backup:false,editC:null,rtOpen:null,exForm:false,noteId:null,noteTab:"full",nopen:{},nfilter:"all",nedit:null,ncolor:"y",quiz:{},njump:null,ctab:"jobs",rco:null};
 let db=null;const dirty={},inflight={},timers={},loaded={};let lastPlanStr=null,planTimer=null,planReady=false;let CACHE=null,GCACHE=null;
 
 /* ================= dates ================= */
@@ -128,10 +128,53 @@ async function flush(k,retry){
     setSync("off","Couldn't sync. Kept on this device.");}
   inflight[k]=false;if(dirty[k])flush(k);}
 function hasLocal(k){const v=S[k];if(Array.isArray(v))return v.length>0;if(k==="set")return Object.keys(v.off||{}).length>0||v.satExtra||!!v.internStart||!!v.routines;return Object.keys(v).length>0;}
+/* ================= GitHub database (private repo Aviral0105/planner-data) ================= */
+const GH={owner:"Aviral0105",repo:"planner-data",branch:"main"};
+const ghTok=()=>{try{return localStorage.getItem("pd_token")||"";}catch(e){return "";}};
+const b64enc=s=>{const u=new TextEncoder().encode(s);let b="";for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(b);};
+const b64dec=s=>new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g,"")),c=>c.charCodeAt(0)));
+function ghDb(token){
+  const base=`https://api.github.com/repos/${GH.owner}/${GH.repo}`;
+  const H={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
+  const sha={},subs={};let head=null,queue=Promise.resolve(),pollT=null;
+  const err=(r)=>{const e=new Error("GitHub "+r.status);e.code=(r.status===401||r.status===403||r.status===404)?"auth":"unavailable";e.status=r.status;return e;};
+  async function fetchDoc(path){
+    const r=await fetch(`${base}/contents/${path}.json?ref=${GH.branch}`,{headers:H,cache:"no-store"});
+    if(r.status===404){sha[path]=null;return {exists:false,data:null};}
+    if(!r.ok)throw err(r);
+    const j=await r.json();sha[path]=j.sha;let content=j.content;
+    if(!content&&j.git_url){const g=await fetch(j.git_url,{headers:H,cache:"no-store"});if(!g.ok)throw err(g);content=(await g.json()).content;}
+    let data={};try{data=JSON.parse(b64dec(content||""));}catch(e){}
+    return {exists:true,data};}
+  const snap=d=>({exists:d.exists,data:()=>d.data,metadata:{fromCache:false}});
+  async function put(path,obj,retry){
+    if(!(path in sha)){try{await fetchDoc(path);}catch(e){}}
+    const body={message:"planner: "+path,content:b64enc(JSON.stringify(obj)),branch:GH.branch};if(sha[path])body.sha=sha[path];
+    const r=await fetch(`${base}/contents/${path}.json`,{method:"PUT",headers:Object.assign({"Content-Type":"application/json"},H),body:JSON.stringify(body)});
+    if((r.status===409||r.status===422)&&!retry){await fetchDoc(path).catch(()=>{});return put(path,obj,true);}
+    if(!r.ok)throw err(r);
+    const j=await r.json();sha[path]=j.content&&j.content.sha;if(j.commit&&j.commit.sha)head=j.commit.sha;}
+  async function headSha(){const r=await fetch(`${base}/commits/${GH.branch}`,{headers:Object.assign({},H,{Accept:"application/vnd.github.sha"}),cache:"no-store"});if(!r.ok)throw err(r);return (await r.text()).trim();}
+  async function poll(){
+    try{const h=await headSha();if(h!==head){head=h;for(const p of Object.keys(subs)){try{const d=await fetchDoc(p);for(const s of subs[p])s.ok(snap(d));}catch(e){for(const s of subs[p])s.bad&&s.bad(e);}}}}
+    catch(e){if(e.code==="auth")setSync("off","GitHub key not working. Check Settings.");}
+  }
+  function startPoll(){if(pollT)return;pollT=setInterval(()=>{if(!document.hidden)poll();},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});}
+  return {kind:"github",
+    doc(path){return {
+      get:async()=>snap(await fetchDoc(path)),
+      set:(obj)=>{const p=queue.then(()=>put(path,obj));queue=p.catch(()=>{});return p;},
+      onSnapshot(ok,bad){(subs[path]=subs[path]||[]).push({ok,bad});fetchDoc(path).then(d=>ok(snap(d)),e=>bad&&bad(e));startPoll();return ()=>{};}
+    };},
+    async test(){const r=await fetch(base,{headers:H,cache:"no-store"});if(!r.ok)throw err(r);return true;},
+    refresh:poll};
+}
+
 async function connect(){
-  if(!window.claude||typeof window.claude.use!=="function"){setSync("off","Saved on this device");return;}
-  let d=null;try{d=await window.claude.use("db");}catch(e){d=null;}
-  if(!d){setSync("off","Saved on this device");return;}
+  let d=null;
+  if(window.claude&&typeof window.claude.use==="function"){try{d=await window.claude.use("db");}catch(e){d=null;}}
+  else if(ghTok()){d=ghDb(ghTok());try{await d.test();}catch(e){d=null;setSync("off",e.code==="auth"?"GitHub key not working. Check Settings.":"Can't reach GitHub. Saved on this device.");return;}}
+  if(!d){setSync("off",window.claude?"Saved on this device":"Saved on this device only. Add your GitHub key in Settings.");return;}
   db=d;setSync("busy","Connecting…");
   try{const ps=await db.doc("progress/plan").get();if(ps.exists){lastPlanStr=JSON.stringify((ps.data()||{}).days||{});}}catch(e){}
   const n=Object.keys(DOCS).length;
@@ -568,21 +611,89 @@ function vLater(){
   <div class="topics">${DATA.later.map(x=>`<div class="topic"><h3>${esc(x.title)}</h3><p class="small muted"><b>${esc(x.when)}</b></p><p>${esc(x.note)}</p></div>`).join("")}</div>
   <div class="card"><h2>Already decided for Phase 2–3</h2><ul class="clean"><li><b>Full-stack:</b> 100xDevs spine + gap items (see the Full-stack tab).</li><li><b>Certifications:</b> AWS SAA (late Apr) · Terraform Associate (early May) · AWS ML Engineer Associate (early Jun). See Career.</li><li><b>Java:</b> only if March job data demands it.</li></ul></div>`;}
 
-function vCareer(){const C=compute();const d=clampSel(todayISO());const counts=STAGES.map(s=>[s,S.apps.filter(a=>a.stage===s).length]);const out=Object.values(S.habits).reduce((a,h)=>a+(h&&h.o||0),0);
-  return `<div class="dayhead"><div><h1>Career &amp; applications</h1><div class="small muted">Applications start mid-February. Target: a new offer and resignation during the trainee period (before 9 July). An offer is worth +${XP.offer} XP.</div></div></div>
-  <div class="kpis">${counts.map(([s,n])=>`<div class="kpi"><div class="l">${s}</div><div class="v">${n}</div></div>`).join("")}<div class="kpi"><div class="l">Referral messages</div><div class="v">${out}</div></div></div>
-  <div class="card"><div class="row" style="justify-content:space-between"><h2>Applications tracker</h2><button class="btn primary" data-a="appForm">${UI.appForm?"Close":"Add company"}</button></div>
+/* ================= career: jobs + referrals ================= */
+const JCAT=[["want","⭐ Wants (₹25L+)"],["need","✅ Needs (₹12L+)"],["intern","🎓 Internships (₹50k+/month)"],["check","❓ Pay not published — check first"]];
+const jobsArr=()=>Object.entries(S.jobs||{}).map(([id,j])=>Object.assign({},j,{id}));
+const refsArr=()=>Object.entries(S.refs||{}).map(([id,r])=>Object.assign({},r,{id}));
+const refDue=r=>!!(r.sent&&!r.replied&&r.sentOn&&addDays(r.sentOn,5)<=todayISO());
+const dlSoon=j=>{const t=todayISO();return !!(j.dl&&!j.applied&&j.dl>=t&&j.dl<=addDays(t,3));};
+function jobStats(){const J=jobsArr(),R=refsArr(),open=J.filter(j=>!j.applied);const c=k=>open.filter(j=>j.cat===k).length;
+  return {want:c("want"),need:c("need"),intern:c("intern"),dl:J.filter(dlSoon).length,applied:J.filter(j=>j.applied).length,sent:R.filter(r=>r.sent).length,replied:R.filter(r=>r.replied).length,due:R.filter(refDue).length};}
+function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
+  return `<div class="jcard ${j.applied?"done":""}">
+  <div class="jtop"><div><b>${esc(j.co)}</b> <span class="muted">· ${esc(j.role)}</span></div>${j.applied?`<span class="pill ok">✔ Applied ${j.appliedOn?fmt(j.appliedOn):""}</span>`:""}</div>
+  <div class="pmeta"><span class="pill acc">${esc(j.pay||"Pay not known")}</span>${j.loc?`<span>📍 ${esc(j.loc)}</span>`:""}${j.type?`<span>${esc(j.type)}</span>`:""}${j.dl?`<span class="pill ${dlSoon(j)?"bad":""}">⏳ Deadline ${fmt(j.dl)}</span>`:""}</div>
+  ${j.notes?`<div class="small muted">${esc(j.notes)}</div>`:""}
+  <div class="jbtns">${j.link?`<a class="btn primary" href="${esc(j.link)}" target="_blank" rel="noopener">Apply ↗</a>`:""}
+  <button class="btn ${j.applied?"":"go"}" data-a="jApplied" data-id="${j.id}">${j.applied?"↩ Undo":"✔ I applied"}</button>
+  ${nref?`<button class="btn" data-a="jRefs" data-co="${esc(j.co)}">🤝 ${nref} referral${nref>1?"s":""}</button>`:""}
+  ${j.alumni?`<a class="btn" href="${esc(j.alumni)}" target="_blank" rel="noopener">🎓 Thapar alumni ↗</a>`:""}</div></div>`;}
+function refCard(r){const due=refDue(r);
+  return `<div class="jcard ${r.replied?"done":""} ${due?"hot":""}">
+  <div class="jtop"><div><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.their||"")}</span>${r.alum==="Yes"?` <span class="pill acc">Thapar alum</span>`:""}</div>
+  ${r.replied?`<span class="pill ok">💬 Replied</span>`:due?`<span class="pill bad">⏰ Follow up</span>`:r.sent?`<span class="pill warn">Sent ${fmt(r.sentOn)}</span>`:""}</div>
+  ${r.notes?`<div class="small muted">⚠ ${esc(r.notes)}</div>`:""}
+  <div class="jbtns"><a class="btn primary" href="${esc(r.link)}" target="_blank" rel="noopener">1 · Open profile ↗</a>
+  <button class="btn" data-a="rCopy" data-id="${r.id}" data-f="note">2 · Copy note</button>
+  <button class="btn ${r.sent?"":"go"}" data-a="rSent" data-id="${r.id}">${r.sent?"↩ Not sent":"3 · ✔ Request sent"}</button>
+  <button class="btn ${r.replied?"":"go"}" data-a="rReplied" data-id="${r.id}">${r.replied?"↩ No reply":"4 · ✔ They replied"}</button>
+  <button class="btn" data-a="rCopy" data-id="${r.id}" data-f="msg">5 · Copy referral message</button></div></div>`;}
+function vJobs(){const J=jobsArr();if(!J.length)return `<div class="card muted">No jobs yet. The first batch lands tomorrow at 7:44 am.</div>`;
+  const byDl=(a,b)=>(a.dl||"9999").localeCompare(b.dl||"9999");
+  const sec=JCAT.map(([k,l])=>{const L=J.filter(j=>j.cat===k&&!j.applied).sort(byDl);return L.length?`<div class="card"><h2>${l} <span class="pill">${L.length}</span></h2><div class="jlist">${L.map(jobCard).join("")}</div></div>`:"";}).join("");
+  const done=J.filter(j=>j.applied);const skip=J.filter(j=>j.cat==="skip"&&!j.applied);
+  return `<div class="hint">👉 Tap <b>Apply ↗</b>, apply on the company site, then tap <b>✔ I applied</b>. It moves to Applications by itself.</div>${sec}
+  ${done.length?`<div class="card"><h2>✔ Applied <span class="pill ok">${done.length}</span></h2><div class="jlist">${done.map(jobCard).join("")}</div></div>`:""}
+  ${skip.length?`<details class="card"><summary><b>🚫 Checked and skipped (${skip.length})</b> <span class="small muted">closed, below ₹12 LPA, or not eligible</span></summary><div class="jlist" style="margin-top:10px">${skip.map(j=>`<div class="jcard done"><div><b>${esc(j.co)}</b> <span class="muted">· ${esc(j.role)}</span></div><div class="small muted">${esc(j.notes||"")}</div></div>`).join("")}</div></details>`:""}`;}
+function vRefs(){const R=refsArr();if(!R.length)return `<div class="card muted">No referral contacts yet.</div>`;
+  const cos=[...new Set(R.map(r=>r.co))];const pick=UI.rco&&cos.includes(UI.rco)?UI.rco:null;const due=R.filter(refDue);
+  const filt=`<div class="seg" role="group" aria-label="Company"><button data-a="rco" data-co="" aria-pressed="${!pick}">All</button>${cos.map(c=>`<button data-a="rco" data-co="${esc(c)}" aria-pressed="${pick===c}">${esc(c)}</button>`).join("")}</div>`;
+  const groups=(pick?[pick]:cos).map(co=>{const L=R.filter(r=>r.co===co);const j=jobsArr().find(x=>x.co===co);
+    return `<div class="card"><h2>${esc(co)} <span class="small muted">· ${esc(L[0].role||"")}</span></h2>${j&&j.alumni?`<div class="small" style="margin-bottom:8px"><a href="${esc(j.alumni)}" target="_blank" rel="noopener">🎓 See all Thapar alumni at ${esc(co)} ↗</a></div>`:""}<div class="jlist">${L.map(refCard).join("")}</div></div>`;}).join("");
+  return `<div class="hint">👉 Do the buttons in order: <b>1</b> open profile → <b>2</b> copy note and send a LinkedIn request → <b>3</b> tick sent → when they reply <b>4</b> tick replied → <b>5</b> copy the referral message and send it.</div>
+  ${due.length?`<div class="card hotcard"><h2>⏰ Follow up today (${due.length})</h2><div class="small muted">Sent 5+ days ago, no reply yet. Send a short polite nudge.</div><div class="jlist" style="margin-top:8px">${due.map(refCard).join("")}</div></div>`:""}
+  <div style="margin:4px 0 12px">${filt}</div>${groups}`;}
+function vApps(){return `<div class="card"><div class="row" style="justify-content:space-between"><h2>Applications</h2><button class="btn primary" data-a="appForm">${UI.appForm?"Close":"+ Add one"}</button></div>
   ${UI.appForm?`<form id="appf" class="row" style="margin:10px 0;align-items:flex-end"><label class="f">Company<input id="a_co" required></label><label class="f">Role<input id="a_role" placeholder="AI Engineer / SDE-1"></label>
     <label class="f">Tier<select id="a_tier"><option>Stretch</option><option selected>Core</option><option>Fintech</option></select></label><label class="f">Stage<select id="a_stage">${STAGES.map(s=>`<option>${s}</option>`).join("")}</select></label>
     <label class="f">Referral<select id="a_ref"><option>No</option><option>Asked</option><option>Yes</option></select></label><label class="f">Link<input id="a_link" type="url"></label><label class="f" style="flex:1;min-width:150px">Notes<input id="a_notes"></label><button class="btn primary" type="submit">Save</button></form>`:""}
-  <div class="tbl"><table><thead><tr><th>Company</th><th>Role</th><th>Tier</th><th>Stage</th><th>Referral</th><th>Updated</th><th>Notes</th><th></th></tr></thead><tbody>
-  ${S.apps.length?S.apps.map(a=>`<tr><td>${a.link?`<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.co)}</a>`:esc(a.co)}</td><td>${esc(a.role)}</td><td>${esc(a.tier)}</td><td><select data-a="stage" data-id="${a.id}" aria-label="Stage for ${esc(a.co)}">${STAGES.map(s=>`<option ${a.stage===s?"selected":""}>${s}</option>`).join("")}</select></td><td>${esc(a.ref)}</td><td class="mono small">${a.upd?fmt(a.upd):""}</td><td class="small">${esc(a.notes)}</td><td><button class="mini danger" data-a="delApp" data-id="${a.id}">${UI.delArm===a.id?"Confirm":"Delete"}</button></td></tr>`).join(""):`<tr><td colspan="8" class="muted">No companies yet. The target list gets built late January to mid-February.</td></tr>`}
-  </tbody></table></div></div>
-  <div class="card"><h2>📜 Certifications</h2><div class="tasks" style="margin-top:8px">${C.career.filter(c=>c.track==="cert").map(c=>modCard(c,d)).join("")}</div></div>
-  <div class="card"><h2>Career quests</h2><div class="tasks" style="margin-top:8px">${C.career.filter(c=>c.track!=="cert").map(c=>modCard(c,d)).join("")}</div></div>
-  <div class="card"><h2>Where to apply</h2><ul class="clean"><li><b>Stretch:</b> Google, Microsoft, Amazon, Atlassian, Salesforce, Adobe, Uber, Walmart Global Tech, Goldman Sachs, JPMorgan, American Express, Rippling, Oracle.</li>
-  <li><b>Core:</b> product unicorns, global capability centres, funded AI startups hiring AI Engineer, Full-stack AI Engineer, SDE-1 or Data Engineer.</li><li><b>Fintech angle:</b> Amex, payments companies, banks. Lead with the FinTech Olympiad.</li>
-  <li><b>Floor:</b> any company paying at least ₹1L/month take-home.</li></ul></div>`;}
+  <div class="tbl"><table><thead><tr><th>Company</th><th>Role</th><th>Stage</th><th>Referral</th><th>Updated</th><th>Notes</th><th></th></tr></thead><tbody>
+  ${S.apps.length?S.apps.map(a=>`<tr><td>${a.link?`<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.co)}</a>`:esc(a.co)}</td><td>${esc(a.role)}</td><td><select data-a="stage" data-id="${a.id}" aria-label="Stage for ${esc(a.co)}">${STAGES.map(s=>`<option ${a.stage===s?"selected":""}>${s}</option>`).join("")}</select></td><td>${esc(a.ref)}</td><td class="mono small">${a.upd?fmt(a.upd):""}</td><td class="small">${esc(a.notes)}</td><td><button class="mini danger" data-a="delApp" data-id="${a.id}">${UI.delArm===a.id?"Confirm":"Delete"}</button></td></tr>`).join(""):`<tr><td colspan="7" class="muted">Nothing yet. Tap ✔ I applied on a job and it shows up here.</td></tr>`}
+  </tbody></table></div><div class="small muted" style="margin-top:8px">Change the stage from the dropdown when you get an OA, interview or offer.</div></div>`;}
+function vCareer(){const C=compute();const d=clampSel(todayISO());const st=jobStats();const M=S.jobmeta||{};const tab=UI.ctab||"jobs";
+  const tiles=[["⭐ Wants to apply",st.want],["✅ Needs to apply",st.need],["🎓 Internships",st.intern],["⏳ Deadlines in 3 days",st.dl,st.dl>0],["✔ Applied",st.applied],["🤝 Requests sent",st.sent],["💬 Replies",st.replied],["⏰ Follow-ups due",st.due,st.due>0]];
+  const tabs=[["jobs","💼 Jobs"],["refs","🤝 Referrals"],["apps","📨 Applications"],["more","📜 Certs & quests"]];
+  const body=tab==="refs"?vRefs():tab==="apps"?vApps():tab==="more"?`<div class="card"><h2>📜 Certifications</h2><div class="tasks" style="margin-top:8px">${C.career.filter(c=>c.track==="cert").map(c=>modCard(c,d)).join("")}</div></div>
+  <div class="card"><h2>Career quests</h2><div class="tasks" style="margin-top:8px">${C.career.filter(c=>c.track!=="cert").map(c=>modCard(c,d)).join("")}</div></div>`:vJobs();
+  return `<div class="dayhead"><div><h1>Career</h1><div class="small muted">🔄 Updated ${esc(M.last||"—")}${M.news?" · "+esc(M.news):""}<br>New jobs and referrals arrive here every morning at 7:44 am.</div></div><button class="btn" data-a="jCsv" style="margin-left:auto">⬇ Download for Excel</button></div>
+  <div class="kpis">${tiles.map(([l,v,h])=>`<div class="kpi ${h?"hot":""}"><div class="l">${l}</div><div class="v">${v}</div></div>`).join("")}</div>
+  <div style="margin:16px 0 12px"><div class="seg" role="group" aria-label="Career section">${tabs.map(([k,l])=>`<button data-a="ctab" data-k="${k}" aria-pressed="${tab===k}">${l}</button>`).join("")}</div></div>${body}`;}
+function csvOf(rows){return rows.map(r=>r.map(v=>{const s=v==null?"":String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(",")).join("\r\n");}
+function dlFile(name,txt){try{const b=new Blob(["﻿"+txt],{type:"text/csv;charset=utf-8"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return true;}catch(e){return false;}}
+function jobsCsv(){const cat=Object.fromEntries(JCAT.concat([["skip","Skipped"]]));
+  const J=csvOf([["Applied","Category","Company","Role","Type","Pay","Pay source","Location","Apply link","Deadline","Notes","Added"]].concat(jobsArr().map(j=>[j.applied?"Yes":"No",cat[j.cat]||j.cat,j.co,j.role,j.type,j.pay,j.src,j.loc,j.link,j.dl,j.notes,j.added])));
+  const R=csvOf([["Request sent","Replied","Person","Profile","Company","Role","Their role","Thapar alum","Sent on","Connection note","Referral message","Notes"]].concat(refsArr().map(r=>[r.sent?"Yes":"No",r.replied?"Yes":"No",r.name,r.link,r.co,r.role,r.their,r.alum,r.sentOn,r.note,r.msg,r.notes])));
+  const A=csvOf([["Company","Role","Stage","Referral","Updated","Notes"]].concat(S.apps.map(a=>[a.co,a.role,a.stage,a.ref,a.upd,a.notes])));
+  const ok=dlFile("Jobs.csv",J)&&dlFile("Referrals.csv",R)&&dlFile("Applications.csv",A);toast(ok?"Downloaded 3 files. They open in Excel.":"Download was blocked here. Open the planner in a browser tab and try again.");}
+function careerClick(a,b){const id=b.dataset.id;
+  if(a==="ctab"){UI.ctab=b.dataset.k;render();return true;}
+  if(a==="rco"){UI.rco=b.dataset.co||null;render();return true;}
+  if(a==="jRefs"){UI.ctab="refs";UI.rco=b.dataset.co;render();window.scrollTo(0,0);return true;}
+  if(a==="jCsv"){jobsCsv();return true;}
+  if(a==="jApplied"){const j=Object.assign({},S.jobs[id]);if(!j.co)return true;
+    act(()=>{if(!j.applied){j.applied=true;j.appliedOn=todayISO();const R=refsArr().filter(r=>r.co===j.co);
+        if(!S.apps.some(x=>x.jid===id||(x.co===j.co&&x.role===j.role)))S.apps.unshift({id:"a"+Date.now().toString(36),jid:id,co:j.co,role:j.role,tier:j.cat==="want"?"Stretch":"Core",stage:"Applied",ref:R.some(r=>r.replied)?"Yes":R.some(r=>r.sent)?"Asked":"No",link:j.link||"",notes:"From your job list",upd:todayISO()});
+        save("apps");}
+      else{j.applied=false;delete j.appliedOn;const n=S.apps.length;S.apps=S.apps.filter(x=>!(x.jid===id&&x.stage==="Applied"));if(S.apps.length!==n)save("apps");}
+      S.jobs=Object.assign({},S.jobs,{[id]:j});save("jobs");},b);
+    if(S.jobs[id].applied)toast(`<b>Nice!</b> ${esc(j.co)} added to Applications.`);return true;}
+  if(a==="rSent"||a==="rReplied"){const r=Object.assign({},S.refs[id]);if(!r.name)return true;
+    act(()=>{if(a==="rSent"){r.sent=!r.sent;if(r.sent){r.sentOn=r.sentOn||todayISO();const t=todayISO();const h=Object.assign({},S.habits[t]||{});h.o=(h.o||0)+1;S.habits[t]=h;save("habits");}else{delete r.sentOn;r.replied=false;}}
+      else{r.replied=!r.replied;if(r.replied&&!r.sent){r.sent=true;r.sentOn=r.sentOn||todayISO();}}
+      S.refs=Object.assign({},S.refs,{[id]:r});save("refs");},b);return true;}
+  if(a==="rCopy"){const r=S.refs[id];if(!r)return true;const txt=b.dataset.f==="note"?r.note:r.msg;
+    try{navigator.clipboard.writeText(txt||"").then(()=>toast(b.dataset.f==="note"?"Connection note copied. Paste it in the LinkedIn invite.":"Referral message copied. Paste it in your LinkedIn chat."),()=>showText(txt));}catch(e){showText(txt);}return true;}
+  return false;}
 
 function vTrophies(){const C=compute();const G=game();const t=todayISO();
   const y0="2027-01-01",y1="2027-12-31";let d=mondayOf(y0);const cells=[];
@@ -604,6 +715,11 @@ function vTrophies(){const C=compute();const G=game();const t=todayISO();
 
 function vSettings(){const C=compute();const offs=Object.keys(S.set.off||{}).sort();const sync=!!db;const keys=[["prep","Exam prep (1–4 Dec)"],["exam","Exams (5–15 Dec)"],["full","Full study day"],["intern","Internship"],["sat","Saturday"],["satExtra","Saturday + extra A2Z"],["sun","Sunday"]];
   return `<div class="dayhead"><div><h1>Settings &amp; routine</h1></div></div>
+  ${window.claude?"":`<div class="card" id="ghsync"><h2>☁️ Sync with your database</h2>
+    <p class="small muted" style="margin:0 0 8px">Your progress, jobs and referrals are saved in your private GitHub repo <b>${GH.owner}/${GH.repo}</b>. Paste your GitHub key once on each device (phone, laptop). It stays only in this browser.</p>
+    ${ghTok()?`<div class="row" style="gap:8px;align-items:center"><span class="pill ${db&&db.kind==="github"?"ok":"bad"}">${db&&db.kind==="github"?"✔ Connected":"Key saved, not connected"}</span><button class="btn" data-a="pdRefresh">🔄 Refresh now</button><button class="mini danger" data-a="pdClear">Remove key from this device</button></div>`
+    :`<form id="pdf" class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1;min-width:220px">GitHub key<input id="pd_tok" type="password" autocomplete="off" placeholder="github_pat_…" required></label><button class="btn primary" type="submit">Connect</button></form>
+    <details style="margin-top:10px"><summary class="small"><b>How to get your key (2 minutes)</b></summary><ol class="clean small"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained tokens → Generate new token</a>.</li><li>Name: <b>planner</b>. Expiration: 1 year.</li><li>Repository access: <b>Only select repositories</b> → <b>planner-data</b>.</li><li>Permissions → Repository → <b>Contents: Read and write</b>.</li><li>Generate, copy it, paste it above, tap Connect.</li></ol></details>`}</div>`}
   <div class="card"><h2>Plan settings</h2><div class="stack" style="gap:12px">
     <label class="f">Internship start date<input type="date" id="internStart" value="${esc(internStart())}" style="max-width:220px"></label>
     <label class="row" style="gap:8px"><input type="checkbox" id="satExtra" ${S.set.satExtra?"checked":""}> Add 2 hours of extra A2Z on Saturdays (18:15–20:15)</label>
@@ -778,6 +894,9 @@ const stamp=()=>nowDay();
 function markItem(map,key,id){const x=Object.assign({},S[map][id]||{});if(x.d){delete x.d;x.r=[0,0,0];}else{x.d=stamp();x.r=[0,0,0];delete x.k;}S[map][id]=x;save(key);}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.tagName==="SELECT")return;const a=b.dataset.a,id=b.dataset.id;
   if(noteClick(a,b))return;
+  if(careerClick(a,b))return;
+  if(a==="pdClear"){try{localStorage.removeItem("pd_token");}catch(e){}location.reload();return;}
+  if(a==="pdRefresh"){if(db&&db.refresh){db.refresh().then(()=>toast("Up to date."));}return;}
   if(readClick(a,b))return;
   if(a==="toggleP")act(()=>markItem("dsa","dsa",id),b);
   else if(a==="toggleS"){const k=b.dataset.k;act(()=>markItem(k,k,id),b);}
@@ -846,6 +965,8 @@ document.addEventListener("input",e=>{const t=e.target;
   else if(t.dataset&&t.dataset.rt){const k=t.dataset.rt;const r=ensureRt(k);if(t.dataset.f==="name")r.name=t.value;else r.blocks[+t.dataset.i][+t.dataset.j]=t.value;clearTimeout(rtTimer);rtTimer=setTimeout(()=>save("set"),700);}});
 document.addEventListener("submit",e=>{const f=e.target;e.preventDefault();
   if(noteSubmit(f))return;
+  if(f.id==="pdf"){const t=document.getElementById("pd_tok").value.trim();if(!t)return;
+    ghDb(t).test().then(()=>{try{localStorage.setItem("pd_token",t);}catch(e){}toast("Connected. Loading your data…");setTimeout(()=>location.reload(),700);},e=>toast(e.code==="auth"?"That key didn't work. Check it has access to planner-data with Contents: Read and write.":"Can't reach GitHub right now. Try again."));return;}
   if(readSubmit(f))return;
   if(f.classList.contains("gex")){const id=f.dataset.ex,d=f.dataset.date,ex=gEx(id);const sets=[];
     for(let i=0;i<ex.s;i++){const rv=f.elements["r"+i].value;if(rv==="")continue;const w=ex.t==="load"?(parseFloat(f.elements["w"+i].value)||0):0;sets.push({w,r:parseInt(rv,10)||0});}

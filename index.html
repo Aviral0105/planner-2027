@@ -463,6 +463,21 @@ body::before,body::after{opacity:.35}
 .readchart .rcbar{width:100%;min-height:3px;background:var(--accent-soft);border-radius:6px 6px 3px 3px}
 .readchart .rcbar.ok{background:var(--done)}
 .readchart span{font-size:10.5px;color:var(--muted);font-weight:700}
+
+/* career: jobs + referrals */
+.jlist{display:flex;flex-direction:column;gap:10px}
+.jcard{border:1px solid var(--line);border-left:6px solid var(--t-career);border-radius:18px;padding:13px 15px;display:flex;flex-direction:column;gap:7px;background:var(--surface);transition:transform .2s var(--spring)}
+.jcard.done{border-left-color:var(--done);background:#fbfffd}
+.jcard.hot{border-left-color:var(--bad)}
+.jtop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.jbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.jbtns .btn{text-decoration:none;color:var(--ink);font-size:13.5px;padding:7px 14px}
+.jbtns .btn.primary{color:#fff}
+.btn.go{background:var(--done-soft);border-color:#b9ecd4;color:#13875c}
+.hint{background:var(--accent-soft);color:var(--accent-2);border-radius:16px;padding:10px 14px;font-weight:700;font-size:14px;margin-bottom:12px}
+.kpi.hot{border-color:#ffc2cf;background:var(--bad-soft)}
+.hotcard{border-color:#ffc2cf}
+details.card summary{cursor:pointer}
 </style>
 </head>
 <body>
