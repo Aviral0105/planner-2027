@@ -38,9 +38,11 @@ const clampSel=s=>s<DATA.start?DATA.start:(s>LIMIT?LIMIT:s);
 const nowDay=()=>{const t=todayISO();return t<DATA.start?DATA.start:t;};
 
 /* ================= scheduler ================= */
+const pausedOn=d=>{const p=S.set&&S.set.pause;return !!(p&&p.resume&&d>=(p.from||"")&&d<p.resume);};
 function dayType(d,ignoreOff){
   if(!ignoreOff&&S.set.off&&S.set.off[d])return"off";
   const w=dow(d);if(w===0)return"sun";
+  if(pausedOn(d))return"exam";
   if(DATA.exam&&d>=DATA.exam[0]&&d<=DATA.exam[1])return"exam";
   if(w===6)return"sat";
   if(d<DATA.exam[0])return"prep";
@@ -450,7 +452,7 @@ function vToday(){
   ${t<DATA.start?`<div class="note">Plan v5 starts <b>Tuesday 1 December</b>.</div>`:""}
   ${projTodayNote(d)}
   ${buyDue(d).length&&d>=todayISO()?`<div class="note small">💳 To buy soon: ${buyDue(d).map(b=>esc(b.name.split(" (")[0])).join(" · ")} · <a href="#buy">Purchases →</a></div>`:""}
-  ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?"Exams: plan paused":"Day off"}</h2><p class="muted small">${type==="sun"?"Recharge, see your people, come back hungry on Monday.":type==="exam"?"Nothing is scheduled 5–15 Dec. Keep the workout going (and your 20 pages).":"Everything planned for today moved to your next study days."}</p></div></div>${gymMini}${readMini(d)}${mine.length?extras[0]:""}`:`
+  ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?(pausedOn(d)?"Study plan paused":"Exams: plan paused"):"Day off"}</h2><p class="muted small">${type==="sun"?"Recharge, see your people, come back hungry on Monday.":type==="exam"?(pausedOn(d)?`Your study plan restarts on ${fmt(S.set.pause.resume,{weekday:"short",day:"numeric",month:"short"})}. Jobs and referrals still update every morning in <a href="#career">Career</a>.`:"Nothing is scheduled 5–15 Dec. Keep the workout going (and your 20 pages)."):"Everything planned for today moved to your next study days."}</p></div></div>${gymMini}${readMini(d)}${mine.length?extras[0]:""}`:`
   <div class="todaygrid"><div class="stack">
     <div class="card questcard"><div class="row" style="justify-content:space-between"><h2>Today's quests</h2><span class="pill ${qDone===qs.length?"ok":"acc"}">${qDone}/${qs.length}${qDone===qs.length?" · Perfect":""}</span></div>
       <div class="quests">${qs.map(questRow).join("")}</div></div>
@@ -499,7 +501,7 @@ function vMonth(){const C=compute();const ym=UI.month||UI.sel.slice(0,7);const[y
   const n=new Date(Date.UTC(y,mo,0)).getUTCDate();const lead=(dow(first)+6)%7;const t=todayISO();const cells=[];
   for(let i=0;i<lead;i++)cells.push(`<div class="cell empty"></div>`);
   for(let i=1;i<=n;i++){const d=`${ym}-${pad(i)}`;const a=(C.byDate[d]||[]).length,m=SK.reduce((s,k)=>s+(C.X[k].byDate[d]||[]).length,0);const ty=dayType(d);const sc=dayScore(d);
-    const lab=ty==="sun"?"Rest":ty==="off"?"Off":ty==="exam"?"Exams":(a||m?`${a}+${m}`:(ty==="sat"?"Revision":""));
+    const lab=ty==="sun"?"Rest":ty==="off"?"Off":ty==="exam"?(pausedOn(d)?"Paused":"Exams"):(a||m?`${a}+${m}`:(ty==="sat"?"Revision":""));
     cells.push(`<button class="cell s${sc} ${d===t?"today":""} ${ty==="off"?"offc":""}" data-a="open" data-d="${d}" aria-label="${fmtLong(d)}"><span class="n">${i}${isPerfect(d)?" ⭐":""}</span><span class="c">${lab}</span></button>`);}
   const prev=parse(first);prev.setUTCMonth(prev.getUTCMonth()-1);const next=parse(first);next.setUTCMonth(next.getUTCMonth()+1);
   const steps=[...new Set(DATA.problems.filter(p=>(C.live[p.id]||"").startsWith(ym)).map(p=>"World "+p.step))];
@@ -721,6 +723,9 @@ function vSettings(){const C=compute();const offs=Object.keys(S.set.off||{}).sor
     ${ghTok()?`<div class="row" style="gap:8px;align-items:center"><span class="pill ${db&&db.kind==="github"?"ok":"bad"}">${db&&db.kind==="github"?"✔ Connected":"Key saved, not connected"}</span><button class="btn" data-a="pdRefresh">🔄 Refresh now</button><button class="mini danger" data-a="pdClear">Remove key from this device</button></div>`
     :`<form id="pdf" class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1;min-width:220px">GitHub key<input id="pd_tok" type="password" autocomplete="off" placeholder="github_pat_…" required></label><button class="btn primary" type="submit">Connect</button></form>
     <details style="margin-top:10px"><summary class="small"><b>How to get your key (2 minutes)</b></summary><ol class="clean small"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained tokens → Generate new token</a>.</li><li>Name: <b>planner</b>. Expiration: 1 year.</li><li>Repository access: <b>Only select repositories</b> → <b>planner-data</b>.</li><li>Permissions → Repository → <b>Contents: Read and write</b>.</li><li>Generate, copy it, paste it above, tap Connect.</li></ol></details>`}</div>`}
+  <div class="card"><h2>⏸ Pause the study plan</h2><p class="small muted" style="margin:0 0 8px">While paused, nothing is scheduled and every study date moves forward. Career (jobs and referrals) keeps working.</p>
+    ${S.set.pause&&S.set.pause.resume?`<p style="margin:0 0 8px"><b>Paused</b> from ${fmt(S.set.pause.from)} · restarts <b>${fmt(S.set.pause.resume,{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b></p>`:`<p style="margin:0 0 8px">Not paused.</p>`}
+    <div class="row" style="gap:8px;align-items:flex-end"><label class="f">Restart the plan on<input type="date" id="pauseResume" value="${esc((S.set.pause&&S.set.pause.resume)||"")}" min="${todayISO()}" style="max-width:200px"></label>${S.set.pause&&S.set.pause.resume?`<button class="btn" data-a="pauseEnd">Restart tomorrow</button><button class="mini danger" data-a="pauseClear">Cancel pause</button>`:""}</div></div>
   <div class="card"><h2>Plan settings</h2><div class="stack" style="gap:12px">
     <label class="f">Internship start date<input type="date" id="internStart" value="${esc(internStart())}" style="max-width:220px"></label>
     <label class="row" style="gap:8px"><input type="checkbox" id="satExtra" ${S.set.satExtra?"checked":""}> Add 2 hours of extra A2Z on Saturdays (18:15–20:15)</label>
@@ -896,6 +901,8 @@ function markItem(map,key,id){const x=Object.assign({},S[map][id]||{});if(x.d){d
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.tagName==="SELECT")return;const a=b.dataset.a,id=b.dataset.id;
   if(noteClick(a,b))return;
   if(careerClick(a,b))return;
+  if(a==="pauseEnd"){const p=Object.assign({},S.set.pause||{});p.resume=addDays(todayISO(),1);S.set=Object.assign({},S.set,{pause:p});save("set");render();toast("Plan restarts tomorrow.");return;}
+  if(a==="pauseClear"){const o=Object.assign({},S.set);delete o.pause;S.set=o;save("set");render();toast("Pause cancelled.");return;}
   if(a==="pdClear"){try{localStorage.removeItem("pd_token");}catch(e){}location.reload();return;}
   if(a==="pdRefresh"){if(db&&db.refresh){db.refresh().then(()=>toast("Up to date."));}return;}
   if(readClick(a,b))return;
@@ -956,6 +963,7 @@ document.addEventListener("toggle",e=>{const fd=e.target;if(fd.matches&&fd.match
 document.addEventListener("change",e=>{const t=e.target;
   if(t.dataset&&t.dataset.a==="stage")act(()=>{const a=S.apps.find(x=>x.id===t.dataset.id);if(a){a.stage=t.value;a.upd=todayISO();save("apps");}},t);
   else if(t.id==="gexPick"){UI.gex=t.value;render();}
+  else if(t.id==="pauseResume"&&t.value){const p=Object.assign({from:todayISO()},S.set.pause||{});p.resume=t.value;if(!p.from||p.from>t.value)p.from=todayISO();S.set=Object.assign({},S.set,{pause:p});save("set");render();toast("Study plan restarts on "+fmt(t.value)+". Dates updated.");}
   else if(t.id==="internStart"&&t.value){S.set=Object.assign({},S.set,{internStart:t.value});save("set");render();}
   else if(t.id==="satExtra"){S.set=Object.assign({},S.set,{satExtra:t.checked});save("set");render();}
   else if(false){}});
