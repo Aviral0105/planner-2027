@@ -111,6 +111,7 @@ const maxDate=o=>{let m=Object.values(o).reduce((a,b)=>b>a?b:a,"");if(o&&o._cont
 
 /* ================= storage ================= */
 const clone=o=>JSON.parse(JSON.stringify(o));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function bodyOf(k){return k==="apps"?{list:S.apps}:k==="habits"?{days:S.habits}:k==="set"?clone(S.set):{items:S[k]};}
 function fromBody(k,b){if(!b)return;
   if(k==="apps")S.apps=Array.isArray(b.list)?b.list.slice():[];
@@ -119,13 +120,14 @@ function fromBody(k,b){if(!b)return;
   else S[k]=Object.assign({},b.items||{});}
 function cacheLocal(){try{localStorage.setItem("planner2027v2",JSON.stringify(S));}catch(e){}}
 function loadLocal(){try{const t=localStorage.getItem("planner2027v2");if(t){const o=JSON.parse(t);for(const k of Object.keys(DOCS))if(o[k])S[k]=o[k];}}catch(e){}}
-function setSync(state,txt){const d=document.getElementById("syncdot");if(d)d.className="dot "+state;const t=document.getElementById("synctxt");if(t)t.textContent=txt;}
+function setSync(state,txt){document.body.classList.toggle("saving",state==="busy");const d=document.getElementById("syncdot");if(d)d.className="dot "+state;const t=document.getElementById("synctxt");if(t)t.textContent=txt;}
 function save(k){cacheLocal();CACHE=null;GCACHE=null;
   if(!db){setSync("off","Saved on this device");schedulePlan();return;}
   dirty[k]=true;setSync("busy","Saving…");clearTimeout(timers[k]);timers[k]=setTimeout(()=>flush(k),600);schedulePlan();}
 async function flush(k,retry){
   if(inflight[k])return;inflight[k]=true;dirty[k]=false;
-  try{await db.doc(DOCS[k]).set(clone(bodyOf(k)));setSync("ok","Synced");}
+  try{const sent=clone(bodyOf(k));const saved=await db.doc(DOCS[k]).set(sent);setSync("ok","Synced");
+    if(saved&&!dirty[k]&&!_eq(saved,sent)){fromBody(k,clone(saved));CACHE=null;GCACHE=null;cacheLocal();if(!isTyping())render();}}
   catch(e){if(e&&e.code==="unavailable"&&!retry){inflight[k]=false;dirty[k]=true;setTimeout(()=>flush(k,true),800+Math.random()*800);return;}
     setSync("off","Couldn't sync. Kept on this device.");}
   inflight[k]=false;if(dirty[k])flush(k);}
@@ -135,10 +137,32 @@ const GH={owner:"Aviral0105",repo:"planner-data",branch:"main"};
 const ghTok=()=>{try{return localStorage.getItem("pd_token")||"";}catch(e){return "";}};
 const b64enc=s=>{const u=new TextEncoder().encode(s);let b="";for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(b);};
 const b64dec=s=>new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g,"")),c=>c.charCodeAt(0)));
+/* 3-way merge for sync conflicts: keep what this device changed, take everything else from the server */
+const _eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const _isObj=v=>v&&typeof v==="object"&&!Array.isArray(v);
+const _idList=v=>Array.isArray(v)&&v.length>0&&v.every(x=>_isObj(x)&&x.id!=null);
+function merge3(base,local,remote){
+  if(_eq(local,base))return remote;
+  if(_eq(remote,base)||remote===undefined)return local;
+  if(_isObj(local)&&_isObj(remote)){const b=_isObj(base)?base:{};const out={};
+    for(const k of new Set([...Object.keys(remote),...Object.keys(local),...Object.keys(b)])){
+      const inL=k in local,inR=k in remote,inB=k in b;
+      if(!inL&&inB&&(!inR||_eq(remote[k],b[k])))continue;
+      if(!inR&&inB&&(!inL||_eq(local[k],b[k])))continue;
+      const v=merge3(b[k],local[k],remote[k]);if(v!==undefined)out[k]=v;}
+    return out;}
+  if((_idList(local)||_idList(remote))&&Array.isArray(local)&&Array.isArray(remote)){
+    const toMap=a=>Object.fromEntries((a||[]).filter(_isObj).map(x=>[String(x.id),x]));
+    const m=merge3(toMap(Array.isArray(base)?base:[]),toMap(local),toMap(remote));
+    const order=[...local.map(x=>String(x.id)),...remote.map(x=>String(x.id))];const seen=new Set();const out=[];
+    for(const id of order)if(!seen.has(id)&&m[id]){seen.add(id);out.push(m[id]);}
+    for(const id of Object.keys(m))if(!seen.has(id))out.push(m[id]);
+    return out;}
+  return local;}
 function ghDb(token){
   const base=`https://api.github.com/repos/${GH.owner}/${GH.repo}`;
   const H={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
-  const sha={},subs={};let head=null,queue=Promise.resolve(),pollT=null;
+  const sha={},subs={},bases={};let head=null,queue=Promise.resolve(),pollT=null;
   const err=(r)=>{const e=new Error("GitHub "+r.status);e.code=(r.status===401||r.status===403||r.status===404)?"auth":"unavailable";e.status=r.status;return e;};
   async function fetchDoc(path){
     const r=await fetch(`${base}/contents/${path}.json?ref=${GH.branch}`,{headers:H,cache:"no-store"});
@@ -147,15 +171,18 @@ function ghDb(token){
     const j=await r.json();sha[path]=j.sha;let content=j.content;
     if(!content&&j.git_url){const g=await fetch(j.git_url,{headers:H,cache:"no-store"});if(!g.ok)throw err(g);content=(await g.json()).content;}
     let data={};try{data=JSON.parse(b64dec(content||""));}catch(e){}
-    return {exists:true,data};}
+    bases[path]=data;return {exists:true,data};}
   const snap=d=>({exists:d.exists,data:()=>d.data,metadata:{fromCache:false}});
   async function put(path,obj,retry){
     if(!(path in sha)){try{await fetchDoc(path);}catch(e){}}
     const body={message:"planner: "+path,content:b64enc(JSON.stringify(obj)),branch:GH.branch};if(sha[path])body.sha=sha[path];
     const r=await fetch(`${base}/contents/${path}.json`,{method:"PUT",headers:Object.assign({"Content-Type":"application/json"},H),body:JSON.stringify(body)});
-    if((r.status===409||r.status===422)&&!retry){await fetchDoc(path).catch(()=>{});return put(path,obj,true);}
+    if((r.status===409||r.status===422)&&(retry||0)<3){
+      const mine=bases[path];let fresh=null;try{fresh=await fetchDoc(path);}catch(e){}
+      const merged=fresh&&fresh.exists?merge3(mine,obj,fresh.data):obj;
+      return put(path,merged,(retry||0)+1);}
     if(!r.ok)throw err(r);
-    const j=await r.json();sha[path]=j.content&&j.content.sha;if(j.commit&&j.commit.sha)head=j.commit.sha;}
+    const j=await r.json();sha[path]=j.content&&j.content.sha;bases[path]=clone(obj);if(j.commit&&j.commit.sha)head=j.commit.sha;return obj;}
   async function headSha(){const r=await fetch(`${base}/commits/${GH.branch}`,{headers:Object.assign({},H,{Accept:"application/vnd.github.sha"}),cache:"no-store"});if(!r.ok)throw err(r);return (await r.text()).trim();}
   async function poll(){
     try{const h=await headSha();if(h!==head){head=h;for(const p of Object.keys(subs)){try{const d=await fetchDoc(p);for(const s of subs[p])s.ok(snap(d));}catch(e){for(const s of subs[p])s.bad&&s.bad(e);}}}}
@@ -377,7 +404,7 @@ function act(fn,el){
   fn();CACHE=null;GCACHE=null;
   const after=game();const gain=after.xp-before.xp;
   render();
-  if(gain>0){floatXP(gain,el);}
+  if(gain>0){floatXP(gain,el);const lg=document.querySelector(".logo i");if(lg){lg.classList.remove("yay");void lg.offsetWidth;lg.classList.add("yay");}}
   const aQ=quests(UI.sel);if(!bQ&&aQ.every(q=>q.have>=q.need)&&UI.sel===nowDay()){confetti(160);toast(`<b>Perfect day!</b> Every quest cleared. +${XP.perfect} XP bonus`,"gold");}
   for(const b of after.badges)if(b.got&&!bBadges.has(b.id)){confetti(90);toast(`<span class="ti">${b.icon}</span><span><b>Badge unlocked: ${esc(b.name)}</b><br>${esc(b.desc)}</span>`,"badge");}
   if(after.level>before.level){confetti(220);showModal(`<div class="lvbig">${after.level}</div><h2>Level up!</h2><p>You're now <b>${esc(after.rank)}</b>.</p><p class="muted small">${after.next-after.xp} XP to level ${after.level+1}</p>`);}
@@ -421,7 +448,7 @@ function questRow(q){const done=q.have>=q.need;const pct=q.need?q.have/q.need:0;
   <span class="qicon" aria-hidden="true">${done?"✓":""}</span><span class="qbody"><span class="qname">${esc(q.name)}</span><span class="qbar"><span style="width:${(pct*100).toFixed(0)}%"></span></span></span>
   <span class="qside"><span class="mono">${q.have}/${q.need}</span><span class="xpc">+${q.xp}</span></span></${q.hab?"button":"div"}>`;}
 function heroBar(){const G=game();const pct=(G.xp-G.cur)/(G.next-G.cur);
-  return `<div class="herob">${ring(pct,52,6,G.level,"LV","lv")}<div class="hb-mid"><div class="row" style="gap:8px"><b class="rank">${esc(G.rank)}</b><span class="small muted mono">${G.xp.toLocaleString("en-IN")} XP</span></div><div class="xpbar"><span style="width:${(pct*100).toFixed(1)}%"></span></div></div>
+  return `<div class="herob">${ring(pct,52,6,G.level,"LV","lv")}<div class="hb-mid"><div class="row" style="gap:8px"><b class="rank">${esc(G.rank)}</b><span class="small muted mono">${G.xp.toLocaleString("en-IN")} XP</span></div><div class="xpbar"><span style="width:${(pct*100).toFixed(1)}%"><i class="runner" aria-hidden="true"></i></span></div></div>
   <div class="hb-stats"><span class="chipstat fire">🔥 <b>${G.streak.cur}</b></span><span class="chipstat">⚡ <b>+${G.todayXp}</b></span><span class="chipstat">🏅 <b>${G.badges.filter(b=>b.got).length}</b></span></div></div>`;}
 
 /* ================= views ================= */
@@ -692,7 +719,7 @@ function careerClick(a,b){const id=b.dataset.id;
   if(a==="jCsv"){jobsCsv();return true;}
   if(a==="jApplied"){const j=Object.assign({},S.jobs[id]);if(!j.co)return true;
     act(()=>{if(!j.applied){j.applied=true;j.appliedOn=todayISO();const R=refsArr().filter(r=>r.co===j.co);
-        if(!S.apps.some(x=>x.jid===id||(x.co===j.co&&x.role===j.role)))S.apps.unshift({id:"a"+Date.now().toString(36),jid:id,co:j.co,role:j.role,tier:j.cat==="want"?"Stretch":"Core",stage:"Applied",ref:R.some(r=>r.replied)?"Yes":R.some(r=>r.sent)?"Asked":"No",link:j.link||"",notes:"From your job list",upd:todayISO()});
+        if(!S.apps.some(x=>x.jid===id||(x.co===j.co&&x.role===j.role)))S.apps.unshift({id:"a"+uid(),jid:id,co:j.co,role:j.role,tier:j.cat==="want"?"Stretch":"Core",stage:"Applied",ref:R.some(r=>r.replied)?"Yes":R.some(r=>r.sent)?"Asked":"No",link:j.link||"",notes:"From your job list",upd:todayISO()});
         save("apps");}
       else{j.applied=false;delete j.appliedOn;const n=S.apps.length;S.apps=S.apps.filter(x=>!(x.jid===id&&x.stage==="Applied"));if(S.apps.length!==n)save("apps");}
       S.jobs=Object.assign({},S.jobs,{[id]:j});save("jobs");},b);
@@ -829,7 +856,7 @@ function noteClick(a,b){
   return false;}
 function noteSubmit(f){
   if(f.id==="nadd"){const text=document.getElementById("n_text").value.trim();if(!text)return true;const sec=document.getElementById("n_sec").value;const c=(f.querySelector("input[name=n_c]:checked")||{}).value||"y";UI.ncolor=c;
-    const id="n"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);S.notes=Object.assign({},S.notes,{[id]:{mine:true,t:f.dataset.t,sec,text,c,at:new Date().toISOString()}});nSave();render();toast("Sticky added.");const n=document.getElementById("n_text");if(n)n.focus();return true;}
+    const id="n"+uid();S.notes=Object.assign({},S.notes,{[id]:{mine:true,t:f.dataset.t,sec,text,c,at:new Date().toISOString()}});nSave();render();toast("Sticky added.");const n=document.getElementById("n_text");if(n)n.focus();return true;}
   if(f.classList.contains("nedit")){const id=f.dataset.id;const v=document.getElementById("ne_text").value.trim();if(v)S.notes=Object.assign({},S.notes,{[id]:Object.assign({},S.notes[id]||{},{text:v})});UI.nedit=null;nSave();render();return true;}
   return false;}
 
@@ -846,7 +873,7 @@ function readMini(d){const R=rd();const b=curBook();const today=readOn(d);const 
   if(!b)return `<a class="gymmini" href="#read"><span class="emo">📖</span><span><b>Reading</b><span class="small muted"> · pick your next book</span></span><span class="chev">›</span></a>`;
   const done=bookRead(b.id);const e=bookEta(b);
   return `<div class="card readcard"><div class="row" style="justify-content:space-between;align-items:center"><a href="#read" class="readtitle"><span class="emo">📖</span> <b>${esc(b.t)}</b></a><span class="pill ${today>=R.goal?"ok":"acc"}">${today}/${R.goal} pages</span></div>
-  <div class="bar"><span style="width:${(pct*100).toFixed(0)}%"></span></div>
+  <div class="bar"><span style="width:${(pct*100).toFixed(0)}%"><i class="runner ${pct>=1?"done":""}" aria-hidden="true"></i></span></div>
   <div class="row readbtns"><button class="btn sm" data-a="readAdd" data-n="-5" data-d="${d}" aria-label="5 pages fewer">−5</button><button class="btn sm" data-a="readAdd" data-n="5" data-d="${d}">+5</button><button class="btn sm" data-a="readAdd" data-n="10" data-d="${d}">+10</button><button class="btn sm primary" data-a="readAdd" data-n="20" data-d="${d}">+20</button></div>
   <div class="small muted">${done}/${b.pages} pages · ${e.left?`~${e.days} more day${e.days===1?"":"s"} at ${R.goal}/day → ${fmt(e.date)}`:"finished? Mark it done on the Reading page"}</div></div>`;}
 function vRead(){const R=rd();const b=curBook();const t=todayISO();
@@ -858,7 +885,7 @@ function vRead(){const R=rd();const b=curBook();const t=todayISO();
   let cur="";
   if(b){const done=bookRead(b.id);const e=bookEta(b);const pct=b.pages?Math.min(1,done/b.pages):0;
     cur=`<div class="card readbig"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px"><div><div class="small muted">Reading now</div><h2 style="margin:2px 0">${esc(b.t)}</h2><div class="muted">${esc(b.a||"")}</div></div><span class="pill acc">${Math.round(pct*100)}%</span></div>
-    <div class="bar big"><span style="width:${(pct*100).toFixed(1)}%"></span></div>
+    <div class="bar big"><span style="width:${(pct*100).toFixed(1)}%"><i class="runner ${pct>=1?"done":""}" aria-hidden="true"></i></span></div>
     <div class="kpis"><div class="kpi"><div class="l">Pages read</div><div class="v">${done}<span class="small muted">/${b.pages}</span></div></div>
     <div class="kpi"><div class="l">Finish at ${R.goal}/day</div><div class="v" style="font-size:20px">${e.left?fmt(e.date):"Done 🎉"}</div><div class="s muted">${e.left?`${e.left} pages left · ~${e.days} day${e.days===1?"":"s"}`:""}</div></div>
     <div class="kpi"><div class="l">Streak</div><div class="v">${readStreak()}🔥</div><div class="s muted">days with ${R.goal}+ pages</div></div></div>
@@ -888,7 +915,7 @@ function readClick(a,b){
 function readSubmit(f){
   if(f.id==="readSet"){const v=parseInt(document.getElementById("rs_n").value,10);if(isNaN(v))return true;const t=todayISO();readSave(R=>{if(!R.cur)return;const o=Object.assign({},R.log[t]||{});o[R.cur]=Math.max(0,v);R.log[t]=o;});render();return true;}
   if(f.id==="readEdit"){const b0=curBook();if(!b0)return true;readSave(R=>{R.books[b0.id]=Object.assign({},R.books[b0.id],{t:document.getElementById("re_t").value.trim()||b0.t,a:document.getElementById("re_a").value.trim(),pages:Math.max(1,parseInt(document.getElementById("re_p").value,10)||b0.pages)});});toast("Book updated.");render();return true;}
-  if(f.id==="readQ"){const t=document.getElementById("rq_t").value.trim();if(!t)return true;const id="b"+Date.now().toString(36);readSave(R=>{const ord=Math.max(0,...Object.values(R.books).map(x=>x.order||0))+1;R.books[id]={t,a:document.getElementById("rq_a").value.trim(),pages:parseInt(document.getElementById("rq_p").value,10)||300,order:ord};if(!R.cur)R.cur=id;});toast("Added to your reading list.");render();return true;}
+  if(f.id==="readQ"){const t=document.getElementById("rq_t").value.trim();if(!t)return true;const id="b"+uid();readSave(R=>{const ord=Math.max(0,...Object.values(R.books).map(x=>x.order||0))+1;R.books[id]={t,a:document.getElementById("rq_a").value.trim(),pages:parseInt(document.getElementById("rq_p").value,10)||300,order:ord};if(!R.cur)R.cur=id;});toast("Added to your reading list.");render();return true;}
   return false;}
 
 /* ================= render + events ================= */
@@ -901,8 +928,9 @@ function render(){if(!DATA)return;const v=route();
   const el=document.getElementById("view");const ae=document.activeElement;const kid=ae&&ae.id;const sel=kid&&ae.selectionStart;
   const crumb=v==="note"?`<a class="crumb" href="#notes">‹ All notes</a>`:STUDY.includes(v)?`<a class="crumb" href="#study">‹ Study</a>`:MORE.includes(v)?`<a class="crumb" href="#more">‹ More</a>`:(v==="week"||v==="month")?vPlanSeg(v):"";
   el.innerHTML=crumb+VIEWS[v]();if(UI.njump&&v==="note"){const j=UI.njump;UI.njump=null;setTimeout(()=>{const n=document.getElementById("nsec-"+j);if(n)n.scrollIntoView({behavior:"auto"});},30);}if(kid){const n=document.getElementById(kid);if(n&&n.tagName!=="BUTTON"){n.focus();try{n.setSelectionRange(sel,sel);}catch(e){}}}}
-function enter(){const v=document.getElementById("view");v.classList.remove("enter");void v.offsetWidth;v.classList.add("enter");clearTimeout(enter.t);enter.t=setTimeout(()=>v.classList.remove("enter"),900);}
-window.addEventListener("hashchange",()=>{enter();UI.q="";UI.filter=route()==="a2z"?"core":"all";render();window.scrollTo(0,0);});
+function countUp(root){if(reduced())return;root.querySelectorAll(".kpi .v, .chipstat b").forEach(el=>{const m=/^(\d+)(.*)$/s.exec(el.firstChild&&el.firstChild.nodeType===3?el.firstChild.nodeValue:"");if(!m)return;const n=+m[1];if(n<2||n>100000)return;const node=el.firstChild,rest=m[2];const t0=performance.now(),dur=600;const step=t=>{const k=Math.min(1,(t-t0)/dur);node.nodeValue=Math.round(n*(1-Math.pow(1-k,3)))+rest;if(k<1)requestAnimationFrame(step);};requestAnimationFrame(step);});}
+function enter(){const v=document.getElementById("view");v.classList.remove("enter");void v.offsetWidth;v.classList.add("enter");setTimeout(()=>countUp(v),0);clearTimeout(enter.t);enter.t=setTimeout(()=>v.classList.remove("enter"),900);}
+window.addEventListener("hashchange",()=>{const md=document.getElementById("modal");if(md)md.classList.remove("on");enter();UI.q="";UI.filter=route()==="a2z"?"core":"all";render();window.scrollTo(0,0);});
 const stamp=()=>nowDay();
 function markItem(map,key,id){const x=Object.assign({},S[map][id]||{});if(x.d){delete x.d;x.r=[0,0,0];}else{x.d=stamp();x.r=[0,0,0];delete x.k;}S[map][id]=x;save(key);}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.tagName==="SELECT")return;const a=b.dataset.a,id=b.dataset.id;
@@ -994,11 +1022,11 @@ document.addEventListener("submit",e=>{const f=e.target;e.preventDefault();
   if(f.classList.contains("ptopic")){const v=f.elements.t.value.trim();if(!v)return;S.set=Object.assign({},S.set,{["topic_"+f.dataset.p]:v});save("set");render();toast("Topic saved.");return;}
   if(f.id==="bwf"){const kg=parseFloat(document.getElementById("bw_kg").value);const d=document.getElementById("bw_d").value||todayISO();if(!(kg>0))return;const L=GL();L.body=L.body.filter(x=>x.date!==d).concat([{date:d,kg}]);save("gym");render();toast("Weight logged.");return;}
   if(f.id==="appf"){const g=id=>document.getElementById(id).value.trim();if(!g("a_co"))return;
-    act(()=>{S.apps.unshift({id:"a"+Date.now().toString(36),co:g("a_co"),role:g("a_role"),tier:g("a_tier"),stage:g("a_stage"),ref:g("a_ref"),link:g("a_link"),notes:g("a_notes"),upd:todayISO()});UI.appForm=false;save("apps");},f);}
+    act(()=>{S.apps.unshift({id:"a"+uid(),co:g("a_co"),role:g("a_role"),tier:g("a_tier"),stage:g("a_stage"),ref:g("a_ref"),link:g("a_link"),notes:g("a_notes"),upd:todayISO()});UI.appForm=false;save("apps");},f);}
   else if(f.id==="exf"){const title=document.getElementById("ex_t").value.trim();if(!title)return;const w=Math.max(0.5,+document.getElementById("ex_w").value||1);const pos=document.getElementById("ex_p").value;
-    const id="x"+Date.now().toString(36);S.extra=Object.assign({},S.extra,{[id]:{track:f.dataset.track,title,w,pos,added:new Date().toISOString()}});UI.exForm=false;save("extra");render();toast("Added to your plan. Dates updated.");}
+    const id="x"+uid();S.extra=Object.assign({},S.extra,{[id]:{track:f.dataset.track,title,w,pos,added:new Date().toISOString()}});UI.exForm=false;save("extra");render();toast("Added to your plan. Dates updated.");}
   else if(f.id==="addC"){const text=document.getElementById("c_text").value.trim();if(!text)return;const time=document.getElementById("c_time").value;
-    const id="c"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);S.custom=Object.assign({},S.custom,{[id]:{date:UI.sel,text,time,done:false}});save("custom");render();const n=document.getElementById("c_text");if(n)n.focus();}
+    const id="c"+uid();S.custom=Object.assign({},S.custom,{[id]:{date:UI.sel,text,time,done:false}});save("custom");render();const n=document.getElementById("c_text");if(n)n.focus();}
   else if(f.classList.contains("crow")){const id=f.dataset.id;const c=Object.assign({},S.custom[id]);c.text=document.getElementById("ce_text").value.trim()||c.text;c.time=document.getElementById("ce_time").value;c.date=document.getElementById("ce_date").value||c.date;S.custom[id]=c;UI.editC=null;save("custom");render();}
 });
 function report(){const C=compute();const G=game();const t=todayISO();const mon=mondayOf(t);const days=[...Array(7)].map((_,i)=>addDays(mon,i)).filter(d=>d<=t);
