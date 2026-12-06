@@ -1,14 +1,260 @@
-# Level Up 2027 (Plan v5)
+# Level Up 2027
 
-Game-style planner, 1 Dec 2026 → 9 Jul 2027:
-- **Phase 1:** Striver A2Z interview cut (~269 core problems, rest optional) + CS fundamentals (OOP, OS, SQL, DBMS, Networks) + LLD + HLD
-- **Phase 2:** full-stack (100xDevs spine + gap items), starts automatically when Phase 1's sheet ends
-- **Gym:** push/pull/legs + evening run plan from the gym planner, 1 Dec → 28 Feb
-- **Career + certifications:** AWS SAA, Terraform Associate, AWS ML Engineer Associate
-- **AI** (~113 h), **DevOps & Cloud** (~105 h) and **classical ML** (~94 h) sheets, each scheduled automatically after its prerequisite
-- **Purchases** tab with buy-by dates and paid checkboxes
-- Light, game-style UI with animations
+A gamified, self-scheduling study planner for a 7-month interview-preparation plan (Dec 2026 → Jul 2027). It covers DSA, CS fundamentals, system design, full-stack, AI/ML, DevOps, a gym program, daily reading and a job-search pipeline. It is a zero-dependency static web app with a pluggable storage layer. Progress syncs through a private GitHub repository used as a JSON document store.
 
-Exams 5–15 Dec pause the plan. Internship starts 11 Jan. Sundays off. "Take this day off" pushes everything forward.
+**Live:** https://aviral0105.github.io/planner-2027/
 
-**Saving:** this GitHub Pages copy saves progress in the browser you use (Settings → Backup moves it). The synced version lives on claude.ai.
+---
+
+## Table of contents
+
+1. [Why this exists](#why-this-exists)
+2. [Features](#features)
+3. [Architecture](#architecture)
+4. [The scheduling engine](#the-scheduling-engine)
+5. [Storage layer](#storage-layer)
+6. [Data model](#data-model)
+7. [Content pipeline](#content-pipeline)
+8. [Automations](#automations)
+9. [Project structure](#project-structure)
+10. [Running locally](#running-locally)
+11. [Setting up sync](#setting-up-sync)
+12. [Deployment](#deployment)
+13. [Design decisions and trade-offs](#design-decisions-and-trade-offs)
+14. [Security and privacy](#security-and-privacy)
+15. [Limitations and roadmap](#limitations-and-roadmap)
+16. [Acknowledgements](#acknowledgements)
+
+---
+
+## Why this exists
+
+A static to-do list breaks the first time you miss a day. This planner models the plan as **work items with time estimates**, plus **daily capacity per lane**. The schedule is recomputed every time you open the app. Miss a day, take a day off or pause for exams, and every future item shifts automatically. Projected finish dates stay honest.
+
+---
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Today** | The day's quests (A2Z problems, sheet items, revision, LeetCode daily, GitHub push, workout, 20 pages of reading), plus timetable, custom tasks and a daily log. Shows a rest card on Sundays, days off and paused days. |
+| **Plan** | Week and month views of the computed schedule, with projected finish date per lane. |
+| **Striver A2Z** | 483 problems in 18 "worlds": a 269-problem interview core (scheduled) and the rest optional. Includes day-3/7/21 spaced revision, stars, skip/restore, and direct LeetCode links for 300 problems with "LeetCode" filters. |
+| **Study sheets** | CS fundamentals & system design, Full-stack, AI engineering, DevOps & Cloud, Classical ML. Each item has hours, kind and resource links; sheets chain on prerequisites. |
+| **Notes** | 12 topics (OS, DBMS, SQL, Networks, OOP, LLD, HLD) with 100+ SVG diagrams. Each topic has interview Q&A, editable sticky revision notes, an interactive quiz (best score saved) and hands-on tasks. |
+| **Projects** | Two capstone projects with milestones, anchored to the dates their prerequisite sheet sections start. |
+| **Gym** | Push/pull/legs split with per-set logging, double-progression weight suggestions, a progress chart with estimated 1RM, and a body-weight log. |
+| **Reading** | Current book, 20-pages-a-day quest, streak, 14-day chart, projected finish date and an "up next" queue. |
+| **Career** | Daily job alerts (want / need / internship tiers with pay), referral contacts with ready-to-send messages, and an application pipeline (Applied → OA → Interview → Offer). Exports to CSV/Excel. |
+| **Game layer** | XP, levels, ranks, streaks, "perfect days", badges, world map and a yearly heat-map. |
+| **Settings** | Editable routine timings, days off, plan pause (`from → resume`), Saturday extra DSA, internship start date, backup/restore and GitHub sync key. |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (single-page app)"]
+    UI["Views<br/>(hash router)"] --> ENG["Scheduler<br/>compute()"]
+    ENG --> STATE["State S<br/>(per-document)"]
+    STATE --> ADP{"Storage adapter<br/>connect()"}
+  end
+  STATIC[("Static content<br/>data.json · notes.json")] --> UI
+  ADP -->|"inside claude.ai"| CDB[("Claude artifact DB")]
+  ADP -->|"GitHub Pages + key"| GH[("Private repo<br/>planner-data<br/>progress/*.json")]
+  ADP -->|"no backend"| LS[("localStorage")]
+  JOBS["Scheduled task:<br/>daily job alerts"] -->|"git commit/push"| GH
+  BRIEF["Scheduled tasks:<br/>daily brief · weekly review"] -->|"read only"| GH
+```
+
+- **No framework, no bundler.** `index.html` holds markup and CSS; `app.js` is plain ES2020. A tiny hash router (`#today`, `#a2z`, `#note-C2`…) maps routes to view functions that return HTML strings.
+- **Content and state are separate.** The plan (problems, sheets, routines, gym library, purchases) lives in `data.json`; study notes live in `notes.json`. Both are generated by scripts in `tools/`. User progress is stored separately, one document per feature.
+- **Pure scheduling.** `compute()` turns content + progress + settings into a dated schedule. It is deterministic and has no I/O, so every view renders from the same result.
+- **One code path, three backends.** The same `app.js` runs inside claude.ai, on GitHub Pages and offline (see [Storage layer](#storage-layer)).
+
+---
+
+## The scheduling engine
+
+Every work item has a weight in hours (DSA problems are weighted by difficulty) and belongs to a **lane**. Each day has a **type**, and each type has a **capacity per lane**.
+
+| Day type | When | Example capacity |
+| --- | --- | --- |
+| `prep` | before end-sem exams | DSA 2 h, CS 1.5 h |
+| `exam` | exam window, or a user-set pause | 0 (nothing scheduled) |
+| `full` | full study days before the internship | DSA 5 h, CS 3.5 h, … |
+| `intern` | internship weekdays | DSA 3.5 h (office quiet slots), evening lanes 2.5–3 h |
+| `sat` | Saturdays | revision + deep work |
+| `sun` / `off` | Sundays and days off | 0 |
+
+How a schedule is computed:
+
+1. **Lanes fill greedily** from the first unfinished item, day by day, up to that day's capacity.
+2. **Items span days.** An item bigger than what's left in a day carries into the next day and is marked "continued".
+3. **Sheets chain on prerequisites.** A sheet starts the day after its prerequisite finishes, e.g. Full-stack after CS & design.
+4. **Lanes get boosted.** Once the A2Z core is finished, the AI and ML lanes get extra daily hours.
+5. **Done items are removed** from the remaining queue, so falling behind or getting ahead moves every future date.
+6. **Baseline vs live.** The original plan is kept as a baseline, so the UI can show "+3 vs plan" or "−5 vs plan".
+7. **A snapshot is saved.** The next ~10 days are written to `progress/plan` for the automations to read.
+
+Spaced repetition is layered on top: a solved problem comes back on day 3, 7 and 21.
+
+---
+
+## Storage layer
+
+`connect()` picks a backend at startup. All of them expose the same small document API (`doc(path).get()`, `.set()`, `.onSnapshot()`):
+
+| Backend | When it's used | How it works |
+| --- | --- | --- |
+| **Claude artifact DB** | the page runs inside claude.ai (`window.claude` exists) | Platform-provided document store |
+| **GitHub contents API** (`ghDb`) | on GitHub Pages, with a key saved in Settings | Each document is `progress/<name>.json` in the private repo `planner-data`. Reads use `GET /contents`; writes use `PUT /contents` with the file's `sha` (optimistic concurrency). Writes are queued and retried when the `sha` is stale (a conflict). Remote changes are detected by polling the branch head every 60 s and on tab focus. |
+| **localStorage** | no backend available | Device-only; Settings → Backup copies JSON to move it between devices |
+
+Every write also updates a localStorage cache, so the UI renders instantly before the network answers.
+
+---
+
+## Data model
+
+One JSON document per feature, all under `progress/`:
+
+| Document | Shape (simplified) |
+| --- | --- |
+| `dsa` | `{items: {problemId: {d: doneDate, r: [rev3, rev7, rev21], s: starred, inc: includedOptional}}}` |
+| `v5cs`, `v5fs`, `v5ai`, `v5dc`, `v5cml` | `{items: {itemId: {d, ...}}}` (one per study sheet) |
+| `habits` | `{days: {date: {q, g, x, r, o, n}}}` (LeetCode daily, push, workout, revision, outreach count, log) |
+| `gym` | `{logs: {exerciseId: [{date, sets: [{w, r}]}]}, body: [{date, kg}]}` |
+| `read` | `{books: {id: {t, a, pages, start, done}}, cur, goal, log: {date: {bookId: pages}}}` |
+| `notes` | sticky-note edits, own notes, quiz best scores, hands-on ticks |
+| `jobs`, `refs`, `apps`, `jobmeta` | job alerts, referral contacts, application pipeline, last-update info |
+| `settings` | days off, plan pause, internship start, routine overrides, purchases paid, project milestones |
+| `plan` | snapshot of the next ~10 days + projected finish dates (written by the app, read by automations) |
+
+---
+
+## Content pipeline
+
+The content is generated, not hand-edited:
+
+```
+tools/
+  a2z.py           Striver A2Z problem list (18 steps, difficulty per lecture)
+  build_v5.py      builds data.json: A2Z interview cut, sheets, routines, capacities,
+                   gym library, projects, purchases, LeetCode links
+  lc_map.json      problem → LeetCode slug mapping, cross-checked against 3 public
+                   copies of Striver's sheet; plus 11 extra LeetCode problems
+  gymlib.json      exercise library + weekly split
+  notes_svg.py     SVG diagram toolkit: flow, layers, architecture, sequence, gantt, cards
+  notes_<id>.py    one module per study topic: sections (Markdown), diagrams,
+                   sticky notes, quiz, hands-on tasks, reading links
+  build_notes.py   renders Markdown + Pygments + SVG into notes.json
+```
+
+To rebuild after changing content:
+
+```bash
+pip install markdown pygments
+python tools/build_v5.py      # writes data.json
+python tools/build_notes.py   # writes notes.json
+```
+
+Both scripts are deterministic, so unchanged content produces byte-identical output.
+
+---
+
+## Automations
+
+Three Claude scheduled tasks run against the `planner-data` repo:
+
+| Task | When (IST) | Access | What it does |
+| --- | --- | --- | --- |
+| Daily job alerts | 7:44 am daily | read + write | Finds new fresher/internship openings, drafts referral messages, reads application emails (read-only Gmail) to update stages, commits `daily: …` |
+| Daily brief | 6:16 am Mon–Sat | read only | Today's problems, sheet items, workout, reading; respects the plan pause |
+| Weekly review | 1:11 pm Saturday | read only | Planned vs done per lane, pace vs finish dates, gym, reading, career pipeline |
+
+None of them applies to jobs, sends messages or modifies email.
+
+---
+
+## Project structure
+
+```
+.
+├── index.html     markup + CSS (light, game-style theme)
+├── app.js         router, views, scheduler, game layer, storage adapters
+├── data.json      generated plan content
+├── notes.json     generated study notes
+├── tools/         content generators (see above)
+└── .nojekyll      serve files as-is on GitHub Pages
+```
+
+---
+
+## Running locally
+
+```bash
+git clone https://github.com/Aviral0105/planner-2027.git
+cd planner-2027
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+`data.json` and `notes.json` are fetched over HTTP, so open the page through a local server rather than `file://`. Without a sync key, progress is kept in localStorage.
+
+---
+
+## Setting up sync
+
+1. Create a **private** repo for data, e.g. `planner-data`, and update `GH` in `app.js` if you use another name.
+2. Create a **fine-grained personal access token** limited to that one repository, with **Contents: Read and write** and nothing else.
+3. Open the planner → **Settings → ☁️ Sync with your database** and paste the key. It is stored in that browser's localStorage only. Repeat on each device.
+
+---
+
+## Deployment
+
+GitHub Pages serves the `main` branch root. Every push redeploys automatically through the default Pages workflow, usually within a minute. There is no build step at deploy time; generated JSON is committed.
+
+---
+
+## Design decisions and trade-offs
+
+| Decision | Why | Cost |
+| --- | --- | --- |
+| Vanilla JS, no framework | Zero dependencies, instant load, nothing to upgrade, runs anywhere a static file can | Views are string templates; re-render is coarse |
+| Compute the schedule on every render | One source of truth; dates never go stale | O(items × days) per render; fine for ~800 items |
+| GitHub repo as the database | Free, private, versioned (every change is a commit), easy for automations to read and write with plain `git` | API rate limits; polling instead of push; not for many users |
+| Optimistic concurrency via `sha` | Safe concurrent edits from phone, laptop and automations | Conflicts need a re-read and retry |
+| Generated content (`tools/`) | Content is reviewable Python, rebuildable and diff-able | A rebuild step when content changes |
+| Separate documents per feature | Small writes, fewer conflicts, automations touch only their own files | Several requests on first load |
+
+---
+
+## Security and privacy
+
+- Progress data lives in a **private** repository. This public repo contains only code and generic study content.
+- The GitHub key is scoped to one repo with contents permission only. It is never committed and is stored only in the browser that uses it.
+- Automations read email in read-only mode and never act on the user's behalf (no applications, messages or emails sent).
+- No employer code or data is used anywhere in this project.
+
+---
+
+## Limitations and roadmap
+
+- Single user by design: no accounts or multi-tenant backend.
+- Sync is near-real-time (polling), not instant.
+- The Claude artifact copy and the GitHub copy use separate databases. GitHub Pages is the primary copy.
+- Ideas: offline-first service worker, an installable PWA, per-topic quizzes for the remaining sheets, and an export of the schedule to calendar (ICS).
+
+---
+
+## Acknowledgements
+
+- Problem list based on **Striver's A2Z DSA Sheet** (takeUforward). Full-stack track follows **100xDevs**. AI and ML tracks link to **DeepLearning.AI**, official docs and books credited inside the app.
+- Built with substantial help from **Claude** (Anthropic) for the code, content generation and study notes; plan, requirements and review by the author.
+
+---
+
+*Personal project by [Aviral Jain](https://github.com/Aviral0105). Not affiliated with any of the resources above.*
