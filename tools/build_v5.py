@@ -7,11 +7,11 @@ ROOT = os.path.dirname(HERE)
 import re
 from a2z import A2Z
 
-START = "2026-12-01"
+START = "2027-01-04"  # fresh start: nothing before this counts
 PLAN_END = "2027-07-09"
 INTERN_START = "2027-01-11"
 EXAM = ["2026-12-05", "2026-12-15"]
-GYM_END = "2027-02-28"
+GYM_END = "2027-04-04"  # 13 weeks from START
 
 # daily capacity. dsa = A2Z weight units (Medium = 1), ml/fs = hours
 CAP = {
@@ -399,8 +399,8 @@ GYM = {
 }
 
 CAREER = [
- {"id": "v5c1", "track": "career", "title": "Build the job-alert system (new chat in this project)", "start": "2026-12-19", "end": "2026-12-19", "detail": "Ask Claude in a new chat in project L. Alerts for new openings above your pay grade.", "res": [], "deliver": "Daily job alerts working"},
- {"id": "v5c2", "track": "career", "title": "LinkedIn + GitHub cleanup", "start": "2027-01-02", "end": "2027-01-02", "detail": "Headline, About, pinned repos, profile README.", "res": [], "deliver": "Profiles updated"},
+ {"id": "v5c1", "track": "career", "title": "Build the job-alert system (new chat in this project)", "start": "2027-01-04", "end": "2027-01-04", "detail": "Ask Claude in a new chat in project L. Alerts for new openings above your pay grade.", "res": [], "deliver": "Daily job alerts working"},
+ {"id": "v5c2", "track": "career", "title": "LinkedIn + GitHub cleanup", "start": "2027-01-09", "end": "2027-01-09", "detail": "Headline, About, pinned repos, profile README.", "res": [], "deliver": "Profiles updated"},
  {"id": "v5c3", "track": "career", "title": "SEW week 1: learn the team, ship visibly", "start": "INTERN", "end": "INTERN+4", "detail": "Keep office work strong. Never paste company code into AI tools (NDA).", "res": [], "deliver": "Good first-week impression"},
  {"id": "v5c4", "track": "career", "title": "Target company list + referral contacts", "start": "2027-01-30", "end": "2027-02-13", "detail": "Big tech / Salesforce tier + every company paying ≥ ₹1L/month take-home.", "res": [], "deliver": "Target list in the Applications tracker"},
  {"id": "v5c5", "track": "career", "title": "Saturday applications + referral messages", "start": "2027-02-13", "end": "2027-06-26", "detail": "Every Saturday: tailored applications + referral messages. Log each one.", "res": [], "deliver": "Steady pipeline"},
@@ -479,9 +479,8 @@ MONTH_GATES_OLD = {
 }
 
 MONTH_GATES = {
- "2026-12": "Recursion + arrays strong · OOP, OS, SQL done · exams handled",
- "2027-01": "DBMS + Networks + LLD done · DSA every office day",
- "2027-02": "HLD done → Phase 1 complete · full-stack + AI start · applications start",
+ "2027-01": "Fresh start 4 Jan · arrays + recursion · OOP, OS, SQL under way · DSA every office day",
+ "2027-02": "DBMS + Networks + LLD · HLD starts · applications start",
  "2027-03": "Backend half of full-stack · AI: RAG + agents · A2Z core done",
  "2027-04": "Full-stack + AI done · DevOps starts · ML starts",
  "2027-05": "AWS blocks + SAA exam · ML done · interviews",

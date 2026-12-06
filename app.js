@@ -262,7 +262,7 @@ function careerOn(d){return compute().career.filter(c=>c.start<=d&&d<=c.end&&!S.
 function customOn(d){return Object.entries(S.custom).filter(([,c])=>c&&c.date===d).map(([id,c])=>Object.assign({id},c)).sort((a,b)=>(a.time||"99")<(b.time||"99")?-1:1);}
 function tonight(d){if(dayType(d)!=="intern")return null;return "20:15–22:45: today's sheet items (videos + hands-on)";}
 /* ---- gym (workout only, from the gym planner) ---- */
-const gymShift=d=>{const p=S.set&&S.set.pause;return p&&p.resume&&p.from&&d>=p.resume?diffDays(p.from,p.resume):0;};
+const gymShift=d=>{const p=S.set&&S.set.pause;if(!(p&&p.resume&&p.from&&d>=p.resume&&p.resume>DATA.start))return 0;return diffDays(p.from>DATA.start?p.from:DATA.start,p.resume);};
 function gymOn(d){const G=DATA.gym;if(pausedOn(d))return{title:"",none:true,paused:true};const de=addDays(d,-gymShift(d));if(d<DATA.start||de>G.end)return{title:"",none:true};const w=dow(d);const p=G.days[String(w)];
   const wk=Math.floor(diffDays(DATA.start,de)/7)+1;let run;
   if(w===0)run="Easy 30 minute walk (optional 10–15 min easy jog).";
@@ -477,7 +477,7 @@ function vToday(){
   <div class="dayhead"><div class="daynav"><button class="btn icon" data-a="day" data-n="-1" aria-label="Previous day">‹</button><button class="btn icon" data-a="day" data-n="1" aria-label="Next day">›</button>${d!==clampSel(t)?`<button class="btn sm" data-a="goToday">Today</button>`:""}</div>
     <div style="flex:1;min-width:180px"><h1>${fmtLong(d)}</h1><div class="small muted">${esc(r.name)} · ${diffDays(d,DATA.planEnd)} days to 9 July</div></div>
     ${canOff?`<button class="btn sm ${isOff?"":"warnb"}" data-a="dayoff" data-d="${d}">${isOff?"Cancel day off":"Day off"}</button>`:""}</div>
-  ${t<DATA.start?`<div class="note">Plan v5 starts <b>Tuesday 1 December</b>.</div>`:""}
+  ${t<DATA.start?`<div class="note">🌱 Fresh start: Day 1 is <b>${fmt(DATA.start,{weekday:"long",day:"numeric",month:"long"})}</b>. Nothing before it counts, so there is no backlog. Below is your first day.</div>`:""}
   ${projTodayNote(d)}
   ${buyDue(d).length&&d>=todayISO()?`<div class="note small">💳 To buy soon: ${buyDue(d).map(b=>esc(b.name.split(" (")[0])).join(" · ")} · <a href="#buy">Purchases →</a></div>`:""}
   ${rest?`<div class="card restcard"><div class="resticon" aria-hidden="true">${type==="sun"?"🌴":type==="exam"?"📝":"😌"}</div><div><h2>${type==="sun"?"Sunday. Rest day.":type==="exam"?(pausedOn(d)?"Study plan paused":"Exams: plan paused"):"Day off"}</h2><p class="muted small">${type==="sun"?"Recharge, see your people, come back hungry on Monday.":type==="exam"?(pausedOn(d)?`Your study plan restarts on ${fmt(S.set.pause.resume,{weekday:"short",day:"numeric",month:"short"})}. Gym is paused too. Jobs and referrals still update every morning in <a href="#career">Career</a>.`:"Nothing is scheduled 5–15 Dec. Keep the workout going (and your 20 pages)."):"Everything planned for today moved to your next study days."}</p></div></div>${gymMini}${readMini(d)}${mine.length?extras[0]:""}`:`
@@ -869,7 +869,7 @@ const curBook=()=>{const R=rd();return R.cur&&R.books[R.cur]?Object.assign({id:R
 function readStreak(){const R=rd();let d=todayISO();if(readOn(d)<R.goal)d=addDays(d,-1);let n=0;while(readOn(d)>=R.goal){n++;d=addDays(d,-1);}return n;}
 function bookEta(b){const R=rd();const left=Math.max(0,(+b.pages||0)-bookRead(b.id));const t=todayISO();const todayLeft=Math.max(0,R.goal-readOn(t));const days=left<=todayLeft?0:Math.ceil((left-todayLeft)/R.goal);return {left,days,date:addDays(t,days)};}
 function readSave(mut){const R=clone(rd());mut(R);S.read=R;save("read");}
-function readMini(d){const R=rd();const b=curBook();const today=readOn(d);const pct=Math.min(1,today/R.goal);
+function readMini(d){if(d>todayISO())d=todayISO();const R=rd();const b=curBook();const today=readOn(d);const pct=Math.min(1,today/R.goal);
   if(!b)return `<a class="gymmini" href="#read"><span class="emo">📖</span><span><b>Reading</b><span class="small muted"> · pick your next book</span></span><span class="chev">›</span></a>`;
   const done=bookRead(b.id);const e=bookEta(b);
   return `<div class="card readcard"><div class="row" style="justify-content:space-between;align-items:center"><a href="#read" class="readtitle"><span class="emo">📖</span> <b>${esc(b.t)}</b></a><span class="pill ${today>=R.goal?"ok":"acc"}">${today}/${R.goal} pages</span></div>
