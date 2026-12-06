@@ -621,7 +621,7 @@ const refsArr=()=>Object.entries(S.refs||{}).map(([id,r])=>Object.assign({},r,{i
 const refDue=r=>!!(r.sent&&!r.replied&&!r.accepted&&r.sentOn&&addDays(r.sentOn,5)<=todayISO());
 const dlSoon=j=>{const t=todayISO();return !!(j.dl&&!j.applied&&j.dl>=t&&j.dl<=addDays(t,3));};
 function jobStats(){const J=jobsArr(),R=refsArr(),open=J.filter(j=>!j.applied);const c=k=>open.filter(j=>j.cat===k).length;
-  return {want:c("want"),need:c("need"),intern:c("intern"),dl:J.filter(dlSoon).length,applied:J.filter(j=>j.applied).length,sent:R.filter(r=>r.sent).length,replied:R.filter(r=>r.replied).length,accepted:R.filter(r=>r.accepted&&!r.replied).length,due:R.filter(refDue).length};}
+  return {want:c("want"),need:c("need"),intern:c("intern"),dl:J.filter(dlSoon).length,applied:S.apps.filter(x=>x&&x.stage&&x.stage!=="Target").length,sent:R.filter(r=>r.sent).length,replied:R.filter(r=>r.replied).length,accepted:R.filter(r=>r.accepted&&!r.replied).length,due:R.filter(refDue).length};}
 function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
   return `<div class="jcard ${j.applied?"done":""}">
   <div class="jtop"><div><b>${esc(j.co)}</b> <span class="muted">· ${esc(j.role)}</span></div>${j.applied?`<span class="pill ok">✔ Applied ${j.appliedOn?fmt(j.appliedOn):""}</span>`:""}</div>
