@@ -390,7 +390,7 @@ function quests(d){
   return q;}
 
 /* ================= effects ================= */
-function toast(html,cls){const t=document.createElement("div");t.className="toast "+(cls||"");t.innerHTML=html;document.getElementById("toasts").appendChild(t);setTimeout(()=>t.classList.add("out"),2400);setTimeout(()=>t.remove(),2900);}
+function toast(html,cls,ms){ms=ms||2400;const t=document.createElement("div");t.className="toast "+(cls||"");t.innerHTML=html;document.getElementById("toasts").appendChild(t);setTimeout(()=>t.classList.add("out"),ms);setTimeout(()=>t.remove(),ms+500);}
 function floatXP(n,el){if(!el||n<=0)return;const r=el.getBoundingClientRect();const f=document.createElement("div");f.className="floatxp";f.textContent="+"+n+" XP";f.style.left=(r.left+r.width/2)+"px";f.style.top=(r.top+window.scrollY)+"px";document.body.appendChild(f);setTimeout(()=>f.remove(),1100);}
 const reduced=()=>window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function confetti(power){if(reduced())return;const c=document.getElementById("fx");const ctx=c.getContext("2d");c.width=innerWidth;c.height=innerHeight;
@@ -655,7 +655,7 @@ function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
   <div class="pmeta"><span class="pill acc">${esc(j.pay||"Pay not known")}</span>${j.loc?`<span>📍 ${esc(j.loc)}</span>`:""}${j.type?`<span>${esc(j.type)}</span>`:""}${j.dl?`<span class="pill ${dlSoon(j)?"bad":""}">⏳ Deadline ${fmt(j.dl)}</span>`:""}</div>
   ${j.notes?`<div class="small muted">${esc(j.notes)}</div>`:""}
   <div class="jbtns">${j.link?`<a class="btn primary" href="${esc(j.link)}" target="_blank" rel="noopener">Apply ↗</a>`:""}
-  <button class="btn ${j.applied?"":"go"}" data-a="jApplied" data-id="${j.id}">${j.applied?"↩ Undo":"✔ I applied"}</button>
+  <button class="btn ${j.applied?"":"go"}" data-a="jApplied" data-id="${j.id}">${j.applied?"↩ Undo: I didn't apply":"✔ I applied"}</button>
   ${nref?`<button class="btn" data-a="jRefs" data-co="${esc(j.co)}">🤝 ${nref} referral${nref>1?"s":""}</button>`:""}
   ${j.alumni?`<a class="btn" href="${esc(j.alumni)}" target="_blank" rel="noopener">🎓 Thapar alumni ↗</a>`:""}</div></div>`;}
 function refCard(r){const due=refDue(r);
@@ -672,7 +672,7 @@ function vJobs(){const J=jobsArr();if(!J.length)return `<div class="card muted">
   const byDl=(a,b)=>(a.dl||"9999").localeCompare(b.dl||"9999");
   const sec=JCAT.map(([k,l])=>{const L=J.filter(j=>j.cat===k&&!j.applied).sort(byDl);return L.length?`<div class="card"><h2>${l} <span class="pill">${L.length}</span></h2><div class="jlist">${L.map(jobCard).join("")}</div></div>`:"";}).join("");
   const done=J.filter(j=>j.applied);const skip=J.filter(j=>j.cat==="skip"&&!j.applied);
-  return `<div class="hint">👉 Tap <b>Apply ↗</b>, apply on the company site, then tap <b>✔ I applied</b>. It moves to Applications by itself.</div>${sec}
+  return `<div class="hint">👉 Tap <b>Apply ↗</b>, apply on the company site, then tap <b>✔ I applied</b>. It moves to Applications by itself. Tapped it by mistake? Tap <b>↩ Undo</b> in the pop-up, or find the job under <b>✔ Applied</b> below.</div>${sec}
   ${done.length?`<div class="card"><h2>✔ Applied <span class="pill ok">${done.length}</span></h2><div class="jlist">${done.map(jobCard).join("")}</div></div>`:""}
   ${skip.length?`<details class="card"><summary><b>🚫 Checked and skipped (${skip.length})</b> <span class="small muted">closed, below ₹12 LPA, or not eligible</span></summary><div class="jlist" style="margin-top:10px">${skip.map(j=>`<div class="jcard done"><div><b>${esc(j.co)}</b> <span class="muted">· ${esc(j.role)}</span></div><div class="small muted">${esc(j.notes||"")}</div></div>`).join("")}</div></details>`:""}`;}
 function vRefs(){const R=refsArr();if(!R.length)return `<div class="card muted">No referral contacts yet.</div>`;
@@ -723,7 +723,8 @@ function careerClick(a,b){const id=b.dataset.id;
         save("apps");}
       else{j.applied=false;delete j.appliedOn;const n=S.apps.length;S.apps=S.apps.filter(x=>!(x.jid===id&&x.stage==="Applied"));if(S.apps.length!==n)save("apps");}
       S.jobs=Object.assign({},S.jobs,{[id]:j});save("jobs");},b);
-    if(S.jobs[id].applied)toast(`<b>Nice!</b> ${esc(j.co)} added to Applications.`);return true;}
+    if(S.jobs[id].applied)toast(`<span><b>Nice!</b> ${esc(j.co)} added to Applications.</span> <button class="mini undo" data-a="jApplied" data-id="${id}">↩ Undo</button>`,"",7000);
+    else toast(`↩ ${esc(j.co)} is back in your job list.`);return true;}
   if(a==="rSent"||a==="rReplied"){const r=Object.assign({},S.refs[id]);if(!r.name)return true;
     act(()=>{if(a==="rSent"){r.sent=!r.sent;if(r.sent){r.sentOn=r.sentOn||todayISO();const t=todayISO();const h=Object.assign({},S.habits[t]||{});h.o=(h.o||0)+1;S.habits[t]=h;save("habits");}else{delete r.sentOn;r.replied=false;}}
       else{r.replied=!r.replied;if(r.replied&&!r.sent){r.sent=true;r.sentOn=r.sentOn||todayISO();}}
