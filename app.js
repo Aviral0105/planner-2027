@@ -642,17 +642,18 @@ function vLater(){
   <div class="card"><h2>Already decided for Phase 2–3</h2><ul class="clean"><li><b>Full-stack:</b> 100xDevs spine + gap items (see the Full-stack tab).</li><li><b>Certifications:</b> AWS SAA (late Apr) · Terraform Associate (early May) · AWS ML Engineer Associate (early Jun). See Career.</li><li><b>Java:</b> only if March job data demands it.</li></ul></div>`;}
 
 /* ================= career: jobs + referrals ================= */
-const JCAT=[["want","⭐ Wants (₹25L+)"],["need","✅ Needs (₹12L+)"],["intern","🎓 Internships (₹50k+/month)"],["check","❓ Pay not published — check first"]];
+const JCAT=[["want","⭐ Wants (₹25L+ full-time)"],["need","✅ Needs (₹12L+ full-time)"],["intern","🎓 Internships (₹50k+/month)"]];
+const jBucket=j=>j.cat==="check"?(/intern/i.test((j.type||"")+" "+(j.role||""))?"intern":"need"):j.cat;
 const jobsArr=()=>Object.entries(S.jobs||{}).map(([id,j])=>Object.assign({},j,{id}));
 const refsArr=()=>Object.entries(S.refs||{}).map(([id,r])=>Object.assign({},r,{id}));
 const refDue=r=>!!(r.sent&&!r.replied&&!r.accepted&&r.sentOn&&addDays(r.sentOn,5)<=todayISO());
 const dlSoon=j=>{const t=todayISO();return !!(j.dl&&!j.applied&&j.dl>=t&&j.dl<=addDays(t,3));};
-function jobStats(){const J=jobsArr(),R=refsArr(),open=J.filter(j=>!j.applied);const c=k=>open.filter(j=>j.cat===k).length;
+function jobStats(){const J=jobsArr(),R=refsArr(),open=J.filter(j=>!j.applied);const c=k=>open.filter(j=>jBucket(j)===k).length;
   return {want:c("want"),need:c("need"),intern:c("intern"),dl:J.filter(dlSoon).length,applied:S.apps.filter(x=>x&&x.stage&&x.stage!=="Target").length,sent:R.filter(r=>r.sent).length,replied:R.filter(r=>r.replied).length,accepted:R.filter(r=>r.accepted&&!r.replied).length,due:R.filter(refDue).length};}
 function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
   return `<div class="jcard ${j.applied?"done":""}">
   <div class="jtop"><div><b>${esc(j.co)}</b> <span class="muted">· ${esc(j.role)}</span></div>${j.applied?`<span class="pill ok">✔ Applied ${j.appliedOn?fmt(j.appliedOn):""}</span>`:""}</div>
-  <div class="pmeta"><span class="pill acc">${esc(j.pay||"Pay not known")}</span>${j.loc?`<span>📍 ${esc(j.loc)}</span>`:""}${j.type?`<span>${esc(j.type)}</span>`:""}${j.dl?`<span class="pill ${dlSoon(j)?"bad":""}">⏳ Deadline ${fmt(j.dl)}</span>`:""}</div>
+  <div class="pmeta">${j.verified==="live"?`<span class="pill ok">✓ Open · checked ${j.checked?fmt(j.checked):""}</span>`:j.verified==="list"?`<span class="pill">On job list ${j.checked?fmt(j.checked):""} · open link to confirm</span>`:""}<span class="pill ${j.cat==="check"?"warn":"acc"}">${esc(j.pay||"Pay not published")}</span>${j.loc?`<span>📍 ${esc(j.loc)}</span>`:""}${j.type?`<span>${esc(j.type)}</span>`:""}${j.dl?`<span class="pill ${dlSoon(j)?"bad":""}">⏳ Deadline ${fmt(j.dl)}</span>`:""}</div>
   ${j.notes?`<div class="small muted">${esc(j.notes)}</div>`:""}
   <div class="jbtns">${j.link?`<a class="btn primary" href="${esc(j.link)}" target="_blank" rel="noopener">Apply ↗</a>`:""}
   <button class="btn ${j.applied?"":"go"}" data-a="jApplied" data-id="${j.id}">${j.applied?"↩ Undo: I didn't apply":"✔ I applied"}</button>
@@ -670,7 +671,10 @@ function refCard(r){const due=refDue(r);
   <button class="btn" data-a="rCopy" data-id="${r.id}" data-f="msg">5 · Copy referral message</button></div></div>`;}
 function vJobs(){const J=jobsArr();if(!J.length)return `<div class="card muted">No jobs yet. The first batch lands tomorrow at 7:44 am.</div>`;
   const byDl=(a,b)=>(a.dl||"9999").localeCompare(b.dl||"9999");
-  const sec=JCAT.map(([k,l])=>{const L=J.filter(j=>j.cat===k&&!j.applied).sort(byDl);return L.length?`<div class="card"><h2>${l} <span class="pill">${L.length}</span></h2><div class="jlist">${L.map(jobCard).join("")}</div></div>`:"";}).join("");
+  const rank=j=>(j.verified==="live"?0:1);const ord=(a,b)=>rank(a)-rank(b)||byDl(a,b)||(b.added||"").localeCompare(a.added||"");
+  const jf=UI.jf||"all";const cnt=k=>J.filter(j=>jBucket(j)===k&&!j.applied).length;
+  const chips=`<div class="seg" role="group" aria-label="Show" style="margin-bottom:12px"><button data-a="jf" data-k="all" aria-pressed="${jf==="all"}">All</button>${JCAT.map(([k,l])=>`<button data-a="jf" data-k="${k}" aria-pressed="${jf===k}">${l.split(" (")[0]} (${cnt(k)})</button>`).join("")}</div>`;
+  const sec=chips+JCAT.filter(([k])=>jf==="all"||jf===k).map(([k,l])=>{const L=J.filter(j=>jBucket(j)===k&&!j.applied).sort(ord);return L.length?`<div class="card"><h2>${l} <span class="pill">${L.length}</span></h2><div class="jlist">${L.map(jobCard).join("")}</div></div>`:"";}).join("");
   const done=J.filter(j=>j.applied);const skip=J.filter(j=>j.cat==="skip"&&!j.applied);
   return `<div class="hint">👉 Tap <b>Apply ↗</b>, apply on the company site, then tap <b>✔ I applied</b>. It moves to Applications by itself. Tapped it by mistake? Tap <b>↩ Undo</b> in the pop-up, or find the job under <b>✔ Applied</b> below.</div>${sec}
   ${done.length?`<div class="card"><h2>✔ Applied <span class="pill ok">${done.length}</span></h2><div class="jlist">${done.map(jobCard).join("")}</div></div>`:""}
@@ -702,12 +706,13 @@ function vCareer(){const C=compute();const d=clampSel(todayISO());const st=jobSt
   <div style="margin:16px 0 12px"><div class="seg" role="group" aria-label="Career section">${tabs.map(([k,l])=>`<button data-a="ctab" data-k="${k}" aria-pressed="${tab===k}">${l}</button>`).join("")}</div></div>${body}`;}
 function csvOf(rows){return rows.map(r=>r.map(v=>{const s=v==null?"":String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(",")).join("\r\n");}
 function dlFile(name,txt){try{const b=new Blob(["﻿"+txt],{type:"text/csv;charset=utf-8"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return true;}catch(e){return false;}}
-function jobsCsv(){const cat=Object.fromEntries(JCAT.concat([["skip","Skipped"]]));
+function jobsCsv(){const cat=Object.fromEntries(JCAT.concat([["skip","Skipped"],["check","Pay not published"]]));
   const J=csvOf([["Applied","Category","Company","Role","Type","Pay","Pay source","Location","Apply link","Deadline","Notes","Added"]].concat(jobsArr().map(j=>[j.applied?"Yes":"No",cat[j.cat]||j.cat,j.co,j.role,j.type,j.pay,j.src,j.loc,j.link,j.dl,j.notes,j.added])));
   const R=csvOf([["Request sent","Replied","Person","Profile","Company","Role","Their role","Thapar alum","Sent on","Connection note","Referral message","Notes"]].concat(refsArr().map(r=>[r.sent?"Yes":"No",r.replied?"Yes":"No",r.name,r.link,r.co,r.role,r.their,r.alum,r.sentOn,r.note,r.msg,r.notes])));
   const A=csvOf([["Company","Role","Stage","Referral","Updated","Notes"]].concat(S.apps.map(a=>[a.co,a.role,a.stage,a.ref,a.upd,a.notes])));
   const ok=dlFile("Jobs.csv",J)&&dlFile("Referrals.csv",R)&&dlFile("Applications.csv",A);toast(ok?"Downloaded 3 files. They open in Excel.":"Download was blocked here. Open the planner in a browser tab and try again.");}
 function careerClick(a,b){const id=b.dataset.id;
+  if(a==="jf"){UI.jf=b.dataset.k;render();return true;}
   if(a==="appEdit"){UI.appEdit=id;UI.delArm=null;render();const n=document.getElementById("ae_role");if(n)n.focus();return true;}
   if(a==="appCancel"){UI.appEdit=null;render();return true;}
   if(a==="appSave"){const g=k=>{const el=document.getElementById(k);return el?el.value.trim():"";};const i=S.apps.findIndex(x=>x.id===id);if(i<0)return true;
