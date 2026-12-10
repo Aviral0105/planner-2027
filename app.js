@@ -644,7 +644,14 @@ function vLater(){
 /* ================= career: jobs + referrals ================= */
 const JCAT=[["want","⭐ Wants (₹25L+ full-time)"],["need","✅ Needs (₹12L+ full-time)"],["intern","🎓 Internships (₹50k+/month)"]];
 const jBucket=j=>j.cat==="check"?(/intern/i.test((j.type||"")+" "+(j.role||""))?"intern":"need"):j.cat;
-const jobsArr=()=>Object.entries(S.jobs||{}).map(([id,j])=>Object.assign({},j,{id}));
+/* One card per company + role: the daily task sometimes adds the same role under two requisition numbers.
+   The card kept is the applied one, else an active one (not "skip"), else the oldest; the others become "also posted" links. */
+const jKey=j=>((j.co||"")+"|"+(j.role||"")).toLowerCase().replace(/[^a-z0-9|]/g,"");
+const jobsArr=()=>{const all=Object.entries(S.jobs||{}).map(([id,j])=>Object.assign({},j,{id}));const g=new Map();
+  for(const j of all){const k=jKey(j);(g.get(k)||g.set(k,[]).get(k)).push(j);}
+  const rank=j=>(j.applied?0:j.cat!=="skip"?1:2);
+  return [...g.values()].map(L=>{if(L.length===1)return L[0];L.sort((x,y)=>rank(x)-rank(y)||((x.added||"")<(y.added||"")?-1:1));
+    const top=Object.assign({},L[0]);top.alts=L.slice(1).filter(x=>x.cat!=="skip"&&x.link&&x.link!==top.link).map(x=>x.link).concat(top.alts||[]);return top;});};
 const refsArr=()=>Object.entries(S.refs||{}).map(([id,r])=>Object.assign({},r,{id}));
 const refDue=r=>!!(r.sent&&!r.replied&&!r.accepted&&r.sentOn&&addDays(r.sentOn,5)<=todayISO());
 const dlSoon=j=>{const t=todayISO();return !!(j.dl&&!j.applied&&j.dl>=t&&j.dl<=addDays(t,3));};
@@ -655,7 +662,7 @@ function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
   <div class="jtop"><div><b>${esc(j.co)}</b> <span class="muted">· ${esc(j.role)}</span></div>${j.applied?`<span class="pill ok">✔ Applied ${j.appliedOn?fmt(j.appliedOn):""}</span>`:""}</div>
   <div class="pmeta">${j.verified==="live"?`<span class="pill ok">✓ Open · checked ${j.checked?fmt(j.checked):""}</span>`:j.verified==="list"?`<span class="pill">On job list ${j.checked?fmt(j.checked):""} · open link to confirm</span>`:""}<span class="pill ${j.cat==="check"?"warn":"acc"}">${esc(j.pay||"Pay not published")}</span>${j.loc?`<span>📍 ${esc(j.loc)}</span>`:""}${j.type?`<span>${esc(j.type)}</span>`:""}${j.dl?`<span class="pill ${dlSoon(j)?"bad":""}">⏳ Deadline ${fmt(j.dl)}</span>`:""}</div>
   ${j.notes?`<div class="small muted">${esc(j.notes)}</div>`:""}
-  <div class="jbtns">${j.link?`<a class="btn primary" href="${esc(j.link)}" target="_blank" rel="noopener">Apply ↗</a>`:""}
+  <div class="jbtns">${j.link?`<a class="btn primary" href="${esc(j.link)}" target="_blank" rel="noopener">Apply ↗</a>`:""}${(j.alts||[]).map((u,i)=>`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener" title="The same role, posted again under another requisition">Also posted ${j.alts.length>1?"#"+(i+2)+" ":""}↗</a>`).join("")}
   <button class="btn ${j.applied?"":"go"}" data-a="jApplied" data-id="${j.id}">${j.applied?"↩ Undo: I didn't apply":"✔ I applied"}</button>
   ${nref?`<button class="btn" data-a="jRefs" data-co="${esc(j.co)}">🤝 ${nref} referral${nref>1?"s":""}</button>`:""}
   ${j.alumni?`<a class="btn" href="${esc(j.alumni)}" target="_blank" rel="noopener">🎓 Thapar alumni ↗</a>`:""}</div></div>`;}
