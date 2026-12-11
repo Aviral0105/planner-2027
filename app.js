@@ -659,8 +659,9 @@ const refDue=r=>{const st=refStage(r);if(st==="pending")return daysSince(r.nudge
 const refGhost=r=>refStage(r)==="waiting"&&(r.nudges||0)>=2&&daysSince(r.nudgeOn)>=5;
 const refJobLink=r=>{const j=jobsArr().find(x=>x.co===r.co&&!x.applied&&x.cat!=="skip")||jobsArr().find(x=>x.co===r.co);return j&&j.link||"";};
 const nudgeText=r=>{const f=(r.name||"").split(" ")[0];const l=refJobLink(r);return (r.nudges||0)>=1?`Hi ${f}, one last gentle follow-up on the ${r.role||"role"} at ${r.co}. If a referral isn't possible, no worries at all — I'd still be grateful for any tip on the hiring process. Thanks for your time! – Aviral`:`Hi ${f}, hope you're doing well! Just following up on my earlier message about the ${r.role||"role"} at ${r.co}${l?` (${l})`:""}. I know you're busy — if you're able to refer me, I can send my resume right away. If not, no problem at all. Thank you! – Aviral`;};
-const dlSoon=j=>{const t=todayISO();return !!(j.dl&&!j.applied&&j.dl>=t&&j.dl<=addDays(t,3));};
-function jobStats(){const J=jobsArr(),R=refsArr(),open=J.filter(j=>!j.applied);const c=k=>open.filter(j=>jBucket(j)===k).length;
+const isOpenJob=j=>!!j&&!j.applied&&j.cat!=="skip";
+const dlSoon=j=>{const t=todayISO();return !!(isOpenJob(j)&&j.dl&&j.dl>=t&&j.dl<=addDays(t,3));};
+function jobStats(){const J=jobsArr(),R=refsArr(),open=J.filter(isOpenJob);const c=k=>open.filter(j=>jBucket(j)===k).length;
   return {want:c("want"),need:c("need"),intern:c("intern"),dl:J.filter(dlSoon).length,applied:S.apps.filter(x=>x&&x.stage&&x.stage!=="Target").length,sent:R.filter(r=>r.sent).length,replied:R.filter(r=>r.replied).length,accepted:R.filter(r=>refStage(r)==="msgdue").length,due:R.filter(r=>refDue(r)||refGhost(r)).length};}
 function jobCard(j){const nref=refsArr().filter(r=>r.co===j.co).length;
   return `<div class="jcard ${j.applied?"done":""}">
@@ -756,8 +757,10 @@ function careerClick(a,b){const id=b.dataset.id;
   if(a==="jRefs"){UI.ctab="refs";UI.rco=b.dataset.co;render();window.scrollTo(0,0);return true;}
   if(a==="jCsv"){jobsCsv();return true;}
   if(a==="jExpired"||a==="jUnexpire"){const j=Object.assign({},S.jobs[id]);if(!j.co)return true;const t=todayISO();
+    if(a==="jExpired"&&j.cat==="skip"){toast(`${esc(j.co)} is already removed.`);return true;}
+    if(a==="jUnexpire"&&j.expiredBy!=="you"){return true;}
     act(()=>{if(a==="jExpired"){j.prevCat=j.cat;j.cat="skip";j.expiredBy="you";j.expiredOn=t;j.notes=`Expired – you marked it on ${fmt(t)}. `+(j.notes||"");}
-      else{j.cat=j.prevCat||"check";delete j.expiredBy;delete j.expiredOn;delete j.prevCat;j.notes=(j.notes||"").replace(/^Expired – you marked it on [^.]*\. /,"");}
+      else{j.cat=j.prevCat||"check";delete j.expiredBy;delete j.expiredOn;delete j.prevCat;j.notes=(j.notes||"").replace(/^(Expired – you marked it on [^.]*\. )+/,"");}
       S.jobs=Object.assign({},S.jobs,{[id]:j});save("jobs");},b);
     if(a==="jExpired")toast(`<span>🚫 <b>${esc(j.co)}</b> removed from your list.</span> <button class="mini undo" data-a="jUnexpire" data-id="${id}">↩ Undo</button>`,"",7000);else toast(`↩ ${esc(j.co)} is back in your job list.`);return true;}
   if(a==="jApplied"){const j=Object.assign({},S.jobs[id]);if(!j.co)return true;
